@@ -3,6 +3,7 @@ on: workflow_dispatch
 permissions: {}
 jobs:
   probe:
+    if: vars.OHOS_RUNTIME_COMMIT != github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 359
     defaults:
@@ -403,3 +404,103 @@ jobs:
         run: |
           # Ubuntu 24.04, Bash 5 and GNU coreutils
           df -B1 "$RUNNER_TEMP" | tee -a "$GITHUB_STEP_SUMMARY"
+  runtime:
+    if: vars.OHOS_RUNTIME_COMMIT == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions: {}
+    steps:
+      - name: Confirm the hosted runner and selected checkpoint
+        id: pin
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+          CACHE_ID: ${{ vars.OHOS_RUNTIME_CACHE }}
+        shell: bash
+        run: |
+          # Ubuntu 24.04, Bash 5
+          set -euo pipefail
+          [[ "$RUNNER_KIND" == github-hosted && "$RUNNER_ARCH" == X64 ]]
+          [[ "$CACHE_ID" =~ ^objects-[a-f0-9]{40}-[a-f0-9]{64}-[0-9]+-[0-9]+$ ]]
+          echo "key=$CACHE_ID" >> "$GITHUB_OUTPUT"
+      - name: Fetch only the selected compiler cache
+        id: get
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: objects.gpg
+          key: ${{ steps.pin.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Verify and stage ARM64 runtime files
+        shell: bash
+        env:
+          CACHE_KEY: ${{ secrets.OHOS_BUILD_CACHE_KEY }}
+          HIT: ${{ steps.get.outputs.cache-hit }}
+          ENGINE_HASH: ${{ vars.OHOS_RUNTIME_SHA256 }}
+        run: |
+          # Ubuntu 24.04, Bash 5, GnuPG 2, zstd, GNU tar and readelf
+          set -euo pipefail
+          umask 077
+          [[ "$HIT" == true && "$ENGINE_HASH" =~ ^[a-f0-9]{64}$ ]]
+          test -n "$CACHE_KEY"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt objects.gpg 3<<<"$CACHE_KEY" > verified.zst
+          unset CACHE_KEY
+          tar --zstd -xf verified.zst
+          cd out/OHOS
+          [[ "$(pwd -P)" == "$GITHUB_WORKSPACE/out/OHOS" ]]
+          echo "$ENGINE_HASH  libchrome_main_web.so" | sha256sum -c -
+          libs=(libchrome_main_web.so)
+          if [[ -s libadapter.so ]]; then libs+=(libadapter.so); else echo 'Adapter absent from engine target'; fi
+          for lib in "${libs[@]}"; do
+            readelf -h "$lib" | grep -E 'Machine: +AArch64'
+            readelf -h "$lib" | grep -E 'Type: +DYN'
+          done
+          files=("${libs[@]}")
+          shopt -s nullglob
+          for f in resources.pak chrome_100_percent.pak chrome_200_percent.pak icudtl.dat locales/*.pak gen/tools/v8_context_snapshot/buildflags.h; do
+            if [[ -s "$f" ]]; then files+=("$f"); else echo "Missing runtime companion $f"; fi
+          done
+          for f in v8_context_snapshot.bin snapshot_blob.bin; do
+            if [[ -f "$f" ]]; then files+=("$f"); fi
+          done
+          [[ -s v8_context_snapshot.bin || -s snapshot_blob.bin ]] || echo 'Missing snapshot'
+          for f in "${files[@]}"; do [[ -f "$f" && -s "$f" && ! -L "$f" ]]; done
+          sha256sum "${files[@]}" > SHA256SUMS
+          tar -czf ../../runtime.tgz SHA256SUMS "${files[@]}"
+          cd ../..
+          sha256sum runtime.tgz
+          split --bytes=64M --numeric-suffixes runtime.tgz runtime.part
+          sha256sum runtime.part*
+      - name: Send the runtime to single-use private destinations
+        shell: bash
+        env:
+          DESTINATIONS: ${{ secrets.OHOS_RUNTIME_DESTINATIONS }}
+        run: |
+          # Ubuntu 24.04, Bash 5 and Python 3.12
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.parse, http.client
+          try:
+              urls = [urllib.parse.urlsplit(s) for s in json.loads(os.environ.pop("DESTINATIONS"))]
+              parts = sorted(pathlib.Path(".").glob("runtime.part*"))
+              if not parts or len(parts) > len(urls):
+                  raise ValueError()
+              for part, url in zip(parts, urls):
+                  if url.scheme != "https" or not url.hostname.endswith((".dropbox.com", ".dropboxapi.com", ".dropboxusercontent.com")):
+                      raise ValueError()
+                  conn = http.client.HTTPSConnection(url.hostname, timeout=180)
+                  conn.request("POST", url.path + ("?" + url.query if url.query else ""), part.read_bytes(),
+                               {"Content-Type": "application/octet-stream"})
+                  reply = conn.getresponse()
+                  if reply.status != 200:
+                      raise ValueError()
+                  import hashlib
+                  with part.open('rb') as stream:
+                      digest = hashlib.sha256()
+                      while block := stream.read(4 * 1024 * 1024):
+                          digest.update(hashlib.sha256(block).digest())
+                  if json.loads(reply.read())['content_hash'] != digest.hexdigest():
+                      raise ValueError()
+                  conn.close()
+                  print("Sent", part.name, part.stat().st_size)
+          except Exception:
+              raise SystemExit("Runtime delivery failed") from None
+          PY

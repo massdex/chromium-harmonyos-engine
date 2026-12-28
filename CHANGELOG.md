@@ -11,3 +11,7 @@
 ### Fixed
 
 - Generate the accessibility feature header before compiling the OHOS input method and retain existing build progress.
+
+### Added
+
+- Recover verified engine outputs from a selected checkpoint into private storage.

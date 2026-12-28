@@ -38,3 +38,9 @@ The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. 
 - oh-uni-package.json, compatible_config.json, nativeapi_syscap_config.json, ndk_system_capability.json and NOTICE.txt
 
 The OHOS input method needs the generated accessibility feature header. Ninja builds that header first, then attempts the engine with up to twelve failures before stopping. The checkpoint uses POSIX tar to preserve subsecond modification times.
+
+## Private runtime recovery
+
+Set OHOS_RUNTIME_COMMIT to a reviewed revision to select recovery instead of compilation on that exact revision. On the same branch, select the successful run's exact OHOS_RUNTIME_CACHE key and OHOS_RUNTIME_SHA256 engine hash. Provide OHOS_RUNTIME_DESTINATIONS as a secret JSON array of single-use Dropbox upload URLs for consecutive 64 MiB pieces. Clear these settings after recovery.
+
+The job checks the decrypted engine against the build log and checks ARM64 shared libraries before delivery. The private archive contains the engine, available runtime companions and SHA256SUMS. Missing companions require investigation before packaging. Concatenate the numbered pieces in order, verify the archive hash from the job and verify SHA256SUMS after extraction. No signing or installation occurs.
