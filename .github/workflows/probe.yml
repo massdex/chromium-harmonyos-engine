@@ -4,7 +4,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     defaults:
       run:
         shell: bash
@@ -160,5 +160,101 @@ jobs:
           after=$(df -B1 --output=avail . | tail -1)
           echo "before=$before git_bytes=$git_bytes files_bytes=$files free_bytes=$after"
           awk -v g="$git_bytes" -v f="$files" -v a="$after" 'BEGIN {
-            printf "### Chromium core checkout\nSource %.2f GB, Git %.2f GB, remaining %.2f GB. No dependency sync.\n",f/1e9,g/1e9,a/1e9
+            printf "### Chromium core checkout\nSource %.2f GB, Git %.2f GB, remaining %.2f GB. Before dependency sync.\n",f/1e9,g/1e9,a/1e9
           }' >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare pinned port and depot_tools
+        env:
+          PORT_REV: 3be06d7fe57712263c46772438f8292d499302e9
+          DEPOT_TOOLS_UPDATE: '0'
+        run: |
+          # Ubuntu 24.04, Bash 5, Git 2, Python 3.12
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git init -q port
+          cd port
+          git fetch --no-tags --depth=1 https://github.com/nimmi114514/chromium-ohos.git "$PORT_REV"
+          git checkout --detach "$PORT_REV"
+          test "$(git rev-parse HEAD)" = "$PORT_REV"
+          test ! -e src
+          mv ../src src
+          git -C src remote add origin https://github.com/chromium/chromium.git
+          python3 scripts/bootstrap_depot_tools.py
+      - name: Sync all pinned host dependencies without hooks
+        timeout-minutes: 175
+        env:
+          DEPOT_TOOLS_UPDATE: '0'
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+          RESERVE_BYTES: '10000000000'
+          POLL_SECONDS: '5'
+        run: |
+          # Ubuntu 24.04, Bash 5, GNU coreutils, Python 3.12, util-linux setsid
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port"
+          export PATH="$PWD/tools/depot_tools:$PATH"
+          free_bytes() { df -B1 --output=avail . | tail -1; }
+          before=$(free_bytes)
+          (( before > RESERVE_BYTES ))
+          setsid python3 scripts/sync_chromium.py --mirror --full --deps &
+          sync_pid=$!
+          while kill -0 "$sync_pid" 2>/dev/null; do
+            if (( $(free_bytes) < RESERVE_BYTES )); then
+              echo 'Disk reserve reached' >&2
+              kill -TERM -- "-$sync_pid"
+              exit 1
+            fi
+            sleep "$POLL_SECONDS"
+          done
+          wait "$sync_pid"
+          after=$(free_bytes)
+          echo "Sync disk delta $((before-after)) bytes, free $after bytes." | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sB1 src
+      - name: Prepare tools and apply pinned OHOS patches
+        run: |
+          # Ubuntu 24.04, Bash 5, Python 3.12 and Git 2
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port"
+          python3 scripts/prepare_build.py
+          python3 scripts/apply_port.py --check
+          python3 scripts/apply_port.py
+          ln -s "$RUNNER_TEMP/reference" src/ohos_sdk
+          python3 scripts/prepare_toolchain.py --native-sdk "$RUNNER_TEMP/reference/openharmony/native"
+      - name: Generate reference Chrome graph without compiling
+        run: |
+          # Ubuntu 24.04, Bash 5, pinned GN and Ninja
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port/src"
+          out=out/Reference
+          mkdir -p "$out"
+          cat > "$out/args.gn" <<GN
+          target_os = "ohos"
+          target_cpu = "arm64"
+          is_official_build = true
+          is_debug = false
+          is_component_build = false
+          symbol_level = 0
+          use_thin_lto = false
+          use_remoteexec = false
+          v8_logging_level = 1
+          clang_use_chrome_plugins = false
+          treat_warnings_as_errors = false
+          ohos_clang_resource_dir = "$RUNNER_TEMP/port/toolchain-resources/clang24-ohos"
+          ohos_sdk_native = "$RUNNER_TEMP/reference/openharmony/native"
+          use_kerberos = false
+          enable_supervised_users = true
+          use_crash_key_stubs = false
+          proprietary_codecs = true
+          ffmpeg_branding = "Chrome"
+          media_use_ffmpeg = true
+          media_use_openh264 = true
+          GN
+          ../tools/gn gen "$out" --root-target=//chrome
+          test -s "$out/build.ninja"
+          ../tools/ninja -C "$out" -t query chrome_main_web > "$RUNNER_TEMP/target.txt"
+          head "$RUNNER_TEMP/target.txt"
+          echo 'Reference graph contains chrome_main_web. API 26 SDK and vendor headers remain untested.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Report final space
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        run: |
+          # Ubuntu 24.04, Bash 5 and GNU coreutils
+          df -B1 "$RUNNER_TEMP" | tee -a "$GITHUB_STEP_SUMMARY"
