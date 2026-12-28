@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. An operator can set the OHOS_RESUME_COMMIT repository variable to a single reviewed full commit SHA to allow fallback to run 52352110390 on that commit only. Review matching source and flags before setting it. The SDK digest is checked automatically. Leave the variable unset for all other commits. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -47,7 +47,7 @@ The job checks the decrypted engine against the build log and checks ARM64 share
 
 ## Native hardening
 
-The API 26 job applies [the native build edits](src/build/harden.mjs) after setting the original input times. This keeps changed files newer than reused objects. Only select the earlier cache for the same baseline port, toolchain, SDK and build flags. The source editor checks the exact previous file hashes and downloads five hash-checked libxslt implementations from Chromium 159.0.8154.112. The engine remains 158.0.8116.0 and lacks other stable updates.
+The API 26 job applies [the native build edits](src/build/harden.mjs) after setting the original input times. This keeps changed files newer than reused objects. The pinned upstream version is Chromium 159.0.8154.112. The older backport step is unnecessary on this branch. Before dispatch, supply a fresh temporary HTTPS download of the private gzipped port patch in OHOS_PORT_159_URL. The workflow checks the exact archive digest before expanding it. Remove this secret after the run. The desktop application still requires separate packaging and device validation.
 
 The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
 

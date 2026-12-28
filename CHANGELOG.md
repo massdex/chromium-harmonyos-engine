@@ -20,3 +20,4 @@
 
 - Backport the stable libxslt source changes, require isolated startup for isolated children and tighten the ARM64 renderer policy.
 - Match OpenHarmony musl pthread creation on ARM64 while denying other clone requests.
+- Stage Chromium 159.0.8154.112 with updated dependency pins and a separate compiler checkpoint.

@@ -59,8 +59,8 @@ jobs:
             total=$((total+actual))
             echo "$name verified, $actual bytes"
           done <<'PINS'
-          clang.tar.xz 58394648 0b76afc1a29b0583f7723e966b9b65a22b15d8fdcd38e7c567ae32343c68944d chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-14453-ge063be79-1.tar.xz
-          rust.tar.xz 287328068 3f62ea86b027923b1fce17ac2ef002d1788b608245003440b46558a8e735b83d chromium-browser-clang/Linux_x64/rust-toolchain-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz
+          clang.tar.xz 58862184 4312432fd57f94766b62264161ec4afabeaca066fc812cf038efa88c154ef4da chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz
+          rust.tar.xz 287943124 93a64626620085b45dd8da96dea87cd8699ac78188bd2968eb0164a917d86820 chromium-browser-clang/Linux_x64/rust-toolchain-96a18bf5ffa2b24f9cf3d1c731a9eb121c1acad9-4-llvmorg-24-init-17044-gc3223914.tar.xz
           node.tar.gz 53566970 bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c chromium-nodejs/744e6926ffdd4a4fb2080ae2b9ce4575490261e7
           PINS
           echo "Three verified host archives total $total bytes." >> "$GITHUB_STEP_SUMMARY"
@@ -136,8 +136,8 @@ jobs:
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         timeout-minutes: 55
         env:
-          REVISION: 566635fe3ce2912169a6ca76a00a7ee1d8e400e9
-          EXPECTED_TREE: 768ebb25b8accb5895ca383b41b8228e2a50a5fc
+          REVISION: 320e043c27115e490236803d38a3bac84239eff5
+          EXPECTED_TREE: 8d7f57fd4819ba2fcb877c21461f3f3bb6f67b27
           MIN_FREE_BYTES: '50000000000'
           GIT_LFS_SKIP_SMUDGE: '1'
           GIT_TERMINAL_PROMPT: '0'
@@ -166,6 +166,7 @@ jobs:
           }' >> "$GITHUB_STEP_SUMMARY"
       - name: Prepare pinned port and depot_tools
         env:
+          PORT_PATCH_URL: ${{ secrets.OHOS_PORT_159_URL }}
           PORT_REV: 3be06d7fe57712263c46772438f8292d499302e9
           DEPOT_TOOLS_UPDATE: '0'
         run: |
@@ -177,6 +178,27 @@ jobs:
           git fetch --no-tags --depth=1 https://github.com/nimmi114514/chromium-ohos.git "$PORT_REV"
           git checkout --detach "$PORT_REV"
           test "$(git rev-parse HEAD)" = "$PORT_REV"
+          test -n "$PORT_PATCH_URL"
+          curl --proto '=https' -fsSL --max-filesize 8000000 --max-time 120 --retry 2 -o port.gz "$PORT_PATCH_URL"
+          unset PORT_PATCH_URL
+          echo "0c57c097e0425d1d07f013b405bc15236948e1cb9877573d8a3cb978b8af72af  port.gz" | sha256sum -c -
+          gzip -dc port.gz >patches/stable.patch
+          echo 'stable.patch' >patches/series
+          python3 - <<'PY159'
+          import json, pathlib
+          version = pathlib.Path('versions.json')
+          lock = json.loads(version.read_text())
+          lock['chromium'].update(version='159.0.8154.112',revision='320e043c27115e490236803d38a3bac84239eff5')
+          lock['chromium_toolchain'].update(clang_package='llvmorg-24-init-17044-gc3223914-1', rust_revision='96a18bf5ffa2b24f9cf3d1c731a9eb121c1acad9', rust_sub_revision=4)
+          version.write_text(json.dumps(lock))
+          manifest = pathlib.Path('dependency-patches/series.json')
+          deps = json.loads(manifest.read_text())
+          pins = {"v8": "ac27cdef9f6b34eb0df0842974001cc4fcca4dbc", "third_party/dawn": "0538bada48babf48af3401c0a34706536fd46a3d", "third_party/swiftshader": "cddb5c91b23ff70a1f607ea31610aa0d7f4b5ad5", "third_party/webrtc": "e4a7ca72d35873b589b3b5cb85bb016c60b2534d", "third_party/skia": "9512aca3e71f1f5b9d8148e3936b43e7213d3c91", "third_party/angle": "a7c669049dfa4981aa817c3132148d7e765645e2", "third_party/ffmpeg": "69fcec9338cdd9f1c48ee80851c2edbb337328b7", "third_party/vulkan-loader/src": "f61c41f6b4c0a2fa3d2b900ab690febbf3235172", "third_party/pdfium": "0e1e2a6f7b72d979f6771d922c61c3c52323632a"}
+          for item in deps:
+              item['revision'] = pins.pop(item['path'])
+          assert not pins
+          manifest.write_text(json.dumps(deps))
+          PY159
           test ! -e src
           mv ../src src
           git -C src remote add origin https://github.com/chromium/chromium.git
@@ -305,7 +327,6 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-42e9c52213c3800b53b4e0e0de077799380b18ee-{0}-52352110390-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -329,7 +350,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "e67cd1736532d499be9831730eda39de333467992ccf9089f66b63da8927a9a2  harden.mjs" | sha256sum -c -
+          echo "686284ed04d7382a0db3c0c0d21d7897d60b23e8991549a1f2f8ecec3b20703b  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs)
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web
