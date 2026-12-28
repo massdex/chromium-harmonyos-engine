@@ -509,7 +509,7 @@ jobs:
                       digest = hashlib.sha256()
                       while block := stream.read(4 * 1024 * 1024):
                           digest.update(hashlib.sha256(block).digest())
-                  if json.loads(reply.read())['content_hash'] != digest.hexdigest():
+                  if json.loads(reply.read())['content-hash'] != digest.hexdigest():
                       raise ValueError()
                   conn.close()
                   print("Sent", part.name, part.stat().st_size)
