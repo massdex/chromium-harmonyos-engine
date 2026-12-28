@@ -15,3 +15,7 @@
 ### Added
 
 - Recover verified engine outputs from a selected checkpoint into private storage.
+
+### Security
+
+- Backport the stable libxslt source changes, require isolated startup for isolated children and tighten the ARM64 renderer policy.
