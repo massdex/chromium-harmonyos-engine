@@ -10,6 +10,7 @@ jobs:
         shell: bash
     steps:
       - name: Measure workspace before and after removing unused runner SDKs
+        id: workspace
         env:
           RUNNER_KIND: ${{ runner.environment }}
           RECOMMENDED_BYTES: '150000000000'
@@ -42,7 +43,7 @@ jobs:
           echo 'Chromium Git and CIPD endpoints reachable.' >> "$GITHUB_STEP_SUMMARY"
       - name: Measure and verify the pinned Linux tool archives
         id: archives
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: |
           # Ubuntu 24.04, Bash 5, curl, sha256sum, GNU tar, xz
           set -euo pipefail
