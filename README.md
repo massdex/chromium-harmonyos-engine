@@ -30,9 +30,11 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. One explicit exception admits the first build checkpoint from run 52245140231 with identical source, flags and SDK digest. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
 - sysroot, build, llvm/lib/clang/15.0.4/lib/aarch64-linux-ohos and llvm/lib/aarch64-linux-ohos
 - oh-uni-package.json, compatible_config.json, nativeapi_syscap_config.json, ndk_system_capability.json and NOTICE.txt
+
+The OHOS input method needs the generated accessibility feature header. Ninja builds that header first, then attempts the engine with up to twelve failures before stopping. The checkpoint uses POSIX tar to preserve subsecond modification times.

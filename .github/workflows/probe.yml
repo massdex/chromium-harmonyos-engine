@@ -302,7 +302,9 @@ jobs:
         with:
           path: objects.gpg
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
+          restore-keys: |
+            objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
+            objects-5c37922ff47ecd81cf7df59381ae2452b31facc5-${{ steps.native.outputs.digest }}-52245140231-1
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -325,6 +327,10 @@ jobs:
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web
+          # The OHOS IME can start before this generated accessibility header.
+          ax=gen/ui/accessibility/ax_features.mojom-features.h
+          tools/ninja -C src/out/OHOS -j 4 "$ax"
+          test -s "src/out/OHOS/$ax"
       - name: Compile chrome_main_web
         id: build
         if: steps.mode.outputs.compile == 'yes'
@@ -344,7 +350,7 @@ jobs:
           (( remaining > 0 )) || exit 1
           if (( remaining < SLICE_SECONDS )); then SLICE_SECONDS=$remaining; fi
           out=src/out/OHOS
-          setsid tools/ninja -C "$out" -j "$JOBS" -k 1 chrome_main_web > build.log 2>&1 &
+          setsid tools/ninja -C "$out" -j "$JOBS" -k 12 chrome_main_web > build.log 2>&1 &
           pid=$!
           reason=finished
           while kill -0 "$pid" 2>/dev/null; do
@@ -380,7 +386,7 @@ jobs:
           set -euo pipefail
           test -n "$CACHE_KEY"
           umask 077
-          tar -C "$RUNNER_TEMP/port/src" --exclude=phone_fido2_sdk.h -cf - out/OHOS |
+          tar --format=posix -C "$RUNNER_TEMP/port/src" --exclude=phone_fido2_sdk.h -cf - out/OHOS |
             zstd -3 -T2 | gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --compress-algo none --cipher-algo AES256 -o objects.gpg 3<<<"$CACHE_KEY"
           bytes=$(stat -c %s objects.gpg)
           echo "Encrypted checkpoint bytes=$bytes"
