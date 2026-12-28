@@ -1,0 +1,76 @@
+name: Engine feasibility
+on: workflow_dispatch
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Measure workspace before and after removing unused runner SDKs
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+          RECOMMENDED_BYTES: '150000000000'
+        run: |
+          # GitHub-hosted Ubuntu 24.04 x64, Bash 5, GNU coreutils, awk, sudo
+          set -euo pipefail
+          [[ "$RUNNER_KIND" == github-hosted && "$RUNNER_ARCH" == X64 ]]
+          nproc
+          free -b
+          df -B1 .
+          before=$(df -B1 --output=avail . | tail -1)
+          for sdk in /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL; do
+            if [[ -d "$sdk" && ! -L "$sdk" ]]; then
+              sudo du -shx "$sdk"
+              sudo rm --recursive --one-file-system -- "$sdk"
+            fi
+          done
+          after=$(df -B1 --output=avail . | tail -1)
+          echo "Free bytes before=$before after=$after reclaimed=$((after-before))"
+          awk -v b="$before" -v a="$after" -v goal="$RECOMMENDED_BYTES" 'BEGIN {
+            printf "### Workspace\n%.2f GB free before cleanup, %.2f GB after. Target %.0f GB.\n",b/1e9,a/1e9,goal/1e9
+            if (a < goal) print "**Below the recommended disk budget.**"
+          }' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check public source and package endpoints
+        run: |
+          # Ubuntu 24.04, Bash 5, curl with TLS, git
+          set -euo pipefail
+          timeout 60 git ls-remote --exit-code https://chromium.googlesource.com/chromium/src.git HEAD
+          curl -fsSL --proto '=https' --max-filesize 50000000 --max-time 60 'https://chrome-infra-packages.appspot.com/client?platform=linux-amd64&version=latest' -o /dev/null
+          echo 'Chromium Git and CIPD endpoints reachable.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Measure and verify the pinned Linux tool archives
+        id: archives
+        if: ${{ !cancelled() }}
+        run: |
+          # Ubuntu 24.04, Bash 5, curl, sha256sum, GNU tar, xz
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          total=0
+          while read -r name size sha object; do
+            curl --proto '=https' -fsSL --max-time 240 --max-filesize "$size" -o "$name" "https://storage.googleapis.com/$object"
+            actual=$(stat -c %s "$name")
+            [[ "$actual" == "$size" ]]
+            echo "$sha  $name" | sha256sum -c -
+            total=$((total+actual))
+            echo "$name verified, $actual bytes"
+          done <<'PINS'
+          clang.tar.xz 58394648 0b76afc1a29b0583f7723e966b9b65a22b15d8fdcd38e7c567ae32343c68944d chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-14453-ge063be79-1.tar.xz
+          rust.tar.xz 287328068 3f62ea86b027923b1fce17ac2ef002d1788b608245003440b46558a8e735b83d chromium-browser-clang/Linux_x64/rust-toolchain-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz
+          node.tar.gz 53566970 bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c chromium-nodejs/744e6926ffdd4a4fb2080ae2b9ce4575490261e7
+          PINS
+          echo "Three verified host archives total $total bytes." >> "$GITHUB_STEP_SUMMARY"
+          mkdir compiler
+          tar -xJf clang.tar.xz -C compiler
+      - name: Compile and verify an ARM64 OHOS object
+        if: ${{ !cancelled() && steps.archives.outcome == 'success' }}
+        run: |
+          # Ubuntu 24.04, Bash 5, verified Clang, GNU readelf
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          compiler/bin/clang --version
+          echo 'int answer(void) { return 42; }' | compiler/bin/clang --target=aarch64-linux-ohos -ffreestanding -x c -c -o probe.o -
+          readelf -h probe.o | tee header.txt
+          grep -Eq 'Machine: +AArch64' header.txt
+          echo 'Clang generated a freestanding AArch64 object for aarch64-linux-ohos.' >> "$GITHUB_STEP_SUMMARY"

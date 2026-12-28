@@ -1,0 +1,1 @@
+Bridge capsule: chromium-harmonyos. Before any work in this repository, load Bridge as your native pointer file says, then read this capsule's router, `${capsule:chromium-harmonyos}/AGENTS.md`, and follow it.

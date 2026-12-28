@@ -1,0 +1,10 @@
+dist/
+.worktrees/
+*.log
+*.tmp
+*.local
+.env*
+*.key
+*.p12
+*.p7b
+*.cer
