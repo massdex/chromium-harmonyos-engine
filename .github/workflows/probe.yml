@@ -304,7 +304,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            objects-5c37922ff47ecd81cf7df59381ae2452b31facc5-${{ steps.native.outputs.digest }}-52245140231-1
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-5c37922ff47ecd81cf7df59381ae2452b31facc5-{0}-52245140231-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
