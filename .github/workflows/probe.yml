@@ -4,7 +4,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -75,3 +75,90 @@ jobs:
           readelf -h probe.o | tee header.txt
           grep -Eq 'Machine: +AArch64' header.txt
           echo 'Clang generated a freestanding AArch64 object for aarch64-linux-ohos.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify and extract the reference SDK
+        id: sdk
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        env:
+          SDK_URL: https://media.githubusercontent.com/media/OpenHarmony-TPC/chromium_src/82ada8a584407ef3ea38c3527876ffa442900e57/ohos_sdk/ohos-sdk-linux-6.0.2.130.tar.gz
+          SDK_BYTES: '1173403021'
+          SDK_SHA256: e09b5dd11578b833791eef73fe4a8af9da115b618484100a475f028225a5c53d
+        run: |
+          # Ubuntu 24.04, Bash 5, curl, coreutils, Python 3.12
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsSL --retry 2 --max-time 420 --max-filesize "$SDK_BYTES" -o sdk.tgz "$SDK_URL"
+          [[ $(stat -c %s sdk.tgz) == "$SDK_BYTES" ]]
+          echo "$SDK_SHA256  sdk.tgz" | sha256sum -c -
+          python3 - <<'PY'
+          import json, pathlib, tarfile
+          with tarfile.open("sdk.tgz", "r|gz") as archive:
+              for member in archive:
+                  if member.name.removeprefix("./").startswith("openharmony/native/"):
+                      archive.extract(member, "reference", filter="data")
+          native = pathlib.Path("reference/openharmony/native")
+          for manifest in native.glob('*package.json'):
+              metadata = json.loads(manifest.read_text())
+              print(manifest, metadata.get('version'), metadata.get('apiVersion'))
+          assert (native / 'sysroot').is_dir()
+          PY
+          du -sB1 reference
+      - name: Link a shared library against the reference sysroot
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.archives.outcome == 'success' }}
+        run: |
+          # Ubuntu 24.04, Bash 5, pinned Clang, SDK LLD and GNU readelf
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          native="$PWD/reference/openharmony/native"
+          target=aarch64-linux-ohos
+          cat > probe.c <<'C'
+          #include <native_window/external_window.h>
+          #include <string.h>
+          int probe(void *window, const char *name) {
+              return strlen(name) ? OH_NativeWindow_NativeObjectReference(window) : -1;
+          }
+          C
+          compiler/bin/clang --target="$target" --sysroot="$native/sysroot" -fPIC -fno-builtin -c probe.c -o window.o
+          link=("$native/llvm/bin/ld.lld" -shared -z defs window.o)
+          if "${link[@]}" -o negative.so 2>negative.log; then
+            echo 'Unexpected link without SDK libraries' >&2
+            exit 1
+          fi
+          grep -F 'OH_NativeWindow_NativeObjectReference' negative.log
+          "${link[@]}" -L"$native/sysroot/usr/lib/$target" -lnative_window -lc -o window.so
+          readelf -hd window.so | tee linked.txt
+          grep -Eq 'Machine: +AArch64' linked.txt
+          grep -F '(NEEDED)' linked.txt | grep -F '[libnative_window.so]'
+          grep -F '(NEEDED)' linked.txt | grep -F '[libc.so]'
+          echo 'Linked AArch64 shared library against the reference native window and C libraries.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Measure a depth-one Chromium checkout
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
+        timeout-minutes: 55
+        env:
+          REVISION: 566635fe3ce2912169a6ca76a00a7ee1d8e400e9
+          EXPECTED_TREE: 768ebb25b8accb5895ca383b41b8228e2a50a5fc
+          MIN_FREE_BYTES: '50000000000'
+          GIT_LFS_SKIP_SMUDGE: '1'
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          # Ubuntu 24.04, Bash 5, Git 2, GNU coreutils and awk
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          before=$(df -B1 --output=avail . | tail -1)
+          (( before >= MIN_FREE_BYTES ))
+          git init -q src
+          cd src
+          git fetch --no-tags --depth=1 https://github.com/chromium/chromium.git "$REVISION" ||
+            git fetch --no-tags --depth=1 https://chromium.googlesource.com/chromium/src.git "$REVISION"
+          [[ $(git rev-parse FETCH_HEAD) == "$REVISION" ]]
+          [[ $(git rev-parse 'FETCH_HEAD^{tree}') == "$EXPECTED_TREE" ]]
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          git rev-parse HEAD
+          cat chrome/VERSION
+          test -s DEPS
+          git_bytes=$(du -sB1 .git | cut -f1)
+          files=$(du -sB1 --exclude=.git . | cut -f1)
+          after=$(df -B1 --output=avail . | tail -1)
+          echo "before=$before git_bytes=$git_bytes files_bytes=$files free_bytes=$after"
+          awk -v g="$git_bytes" -v f="$files" -v a="$after" 'BEGIN {
+            printf "### Chromium core checkout\nSource %.2f GB, Git %.2f GB, remaining %.2f GB. No dependency sync.\n",f/1e9,g/1e9,a/1e9
+          }' >> "$GITHUB_STEP_SUMMARY"
