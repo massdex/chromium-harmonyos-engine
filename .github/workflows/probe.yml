@@ -436,14 +436,26 @@ jobs:
           HIT: ${{ steps.get.outputs.cache-hit }}
           ENGINE_HASH: ${{ vars.OHOS_RUNTIME_SHA256 }}
         run: |
-          # Ubuntu 24.04, Bash 5, GnuPG 2, zstd, GNU tar and readelf
+          # Ubuntu 24.04, Bash 5, GnuPG 2, zstd, Python 3.12, GNU tar and readelf
           set -euo pipefail
           umask 077
           [[ "$HIT" == true && "$ENGINE_HASH" =~ ^[a-f0-9]{64}$ ]]
           test -n "$CACHE_KEY"
-          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt objects.gpg 3<<<"$CACHE_KEY" > verified.zst
+          # Verify the entire stream before writing any members. Keep no second archive.
+          decrypt_checkpoint() {
+            gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt objects.gpg 3<<<"$CACHE_KEY"
+          }
+          decrypt_checkpoint > /dev/null
+          decrypt_checkpoint | zstd -dc | python3 -c '
+          import re, sys, tarfile
+          allowed = re.compile(r"out/OHOS/(lib(adapter|chrome_main_web)\.so|resources\.pak|chrome_(100|200)_percent\.pak|icudtl\.dat|locales/[A-Za-z0-9_-]+\.pak|gen/tools/v8_context_snapshot/buildflags\.h|v8_context_snapshot\.bin|snapshot_blob\.bin)")
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|", ignore_zeros=True) as bundle:
+              for entry in bundle:
+                  if entry.isfile() and allowed.fullmatch(entry.name):
+                      bundle.extract(entry, filter="data")
+          '
           unset CACHE_KEY
-          tar --zstd -xf verified.zst
+          rm -- objects.gpg
           cd out/OHOS
           [[ "$(pwd -P)" == "$GITHUB_WORKSPACE/out/OHOS" ]]
           echo "$ENGINE_HASH  libchrome_main_web.so" | sha256sum -c -
