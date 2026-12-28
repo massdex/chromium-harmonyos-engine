@@ -4,7 +4,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 359
     defaults:
       run:
         shell: bash
@@ -253,6 +253,136 @@ jobs:
           ../tools/ninja -C "$out" -t query chrome_main_web > "$RUNNER_TEMP/target.txt"
           head "$RUNNER_TEMP/target.txt"
           echo 'Reference graph contains chrome_main_web. API 26 SDK and vendor headers remain untested.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Select API 26 input
+        id: mode
+        env:
+          DELIVERY: ${{ secrets.OHOS_SDK_DELIVERY }}
+        run: |
+          # Ubuntu 24.04, Bash 5
+          set -euo pipefail
+          if [[ -n "$DELIVERY" ]]; then echo 'compile=yes' >> "$GITHUB_OUTPUT"; fi
+      - name: Import authenticated API 26 native files
+        if: steps.mode.outputs.compile == 'yes'
+        env:
+          DELIVERY: ${{ secrets.OHOS_SDK_DELIVERY }}
+        run: |
+          # Ubuntu 24.04, Bash 5, Node 20+, GNU tar and Python 3.12
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port"
+          umask 077
+          node <<'JS'
+          const {createDecipheriv} = require('node:crypto')
+          const {execFileSync} = require('node:child_process')
+          try {
+            const {url,key,iv,tag} = JSON.parse(process.env.DELIVERY)
+            delete process.env.DELIVERY
+            const data = execFileSync('curl',['-fsSL','--proto','=https','--retry','2','--max-time','240',url],
+              {maxBuffer: 160 * 1024 * 1024,stdio:['ignore','pipe','ignore']})
+            const aes = createDecipheriv('aes-256-gcm',Buffer.from(key,'hex'),Buffer.from(iv,'hex'))
+            aes.setAuthTag(Buffer.from(tag,'hex'))
+            const sdk = Buffer.concat([aes.update(data),aes.final()])
+            require('node:fs').writeFileSync('native.tgz',sdk,{flag:'wx'})
+          } catch {
+            console.error('SDK delivery failed authentication or download')
+            process.exit(1)
+          }
+          JS
+          unset DELIVERY
+          mkdir -p studio/sdk/default
+          tar -xzf native.tgz -C studio/sdk/default
+          grep -Eq '"version": *"26\.0\.0\.105"' studio/sdk/default/openharmony/native/oh-uni-package.json
+          python3 scripts/import_deveco_sdk.py --sdk-root "$PWD/studio/sdk/default"
+      - name: Restore encrypted compiler checkpoint
+        id: resume
+        if: steps.mode.outputs.compile == 'yes'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: objects.gpg
+          key: objects-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: objects-${{ github.sha }}-
+      - name: Recover verified intermediates
+        if: steps.resume.outputs.cache-matched-key != ''
+        env:
+          CACHE_KEY: ${{ secrets.OHOS_BUILD_CACHE_KEY }}
+        run: |
+          # Ubuntu 24.04, Bash 5, GnuPG 2, zstd and GNU tar
+          set -euo pipefail
+          test -n "$CACHE_KEY"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt objects.gpg 3<<<"$CACHE_KEY" > verified.zst
+          unset CACHE_KEY
+          tar --zstd -xf verified.zst -C "$RUNNER_TEMP/port/src"
+          rm -- verified.zst objects.gpg
+      - name: Configure Chrome with the production SDK
+        if: steps.mode.outputs.compile == 'yes'
+        run: |
+          # Ubuntu 24.04, Bash 5, GNU findutils, Python 3.12
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port"
+          # Restore stable input times only for the immutable, pinned build.
+          find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
+          python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
+          tools/ninja -C src/out/OHOS -t query chrome_main_web
+      - name: Compile chrome_main_web
+        id: build
+        if: steps.mode.outputs.compile == 'yes'
+        env:
+          JOBS: '4'
+          RESERVE_BYTES: '16000000000'
+          SLICE_SECONDS: '16200'
+        run: |
+          # Ubuntu 24.04, Bash 5, GNU coreutils, util-linux and pinned Ninja
+          set -euo pipefail
+          cd "$RUNNER_TEMP/port"
+          start=$SECONDS
+          out=src/out/OHOS
+          setsid tools/ninja -C "$out" -j "$JOBS" -k 1 chrome_main_web > build.log 2>&1 &
+          pid=$!
+          reason=finished
+          while kill -0 "$pid" 2>/dev/null; do
+            free=$(df -B1 --output=avail . | tail -1)
+            if (( free < RESERVE_BYTES || SECONDS-start >= SLICE_SECONDS )); then
+              reason=checkpoint
+              kill -INT -- "-$pid" || true
+              break
+            fi
+            tail -1 build.log | grep -oE '^\[[0-9]+/[0-9]+\]' || true
+            sleep 15
+          done
+          status=0
+          wait "$pid" || status=$?
+          echo "Ninja status=$status reason=$reason seconds=$((SECONDS-start))"
+          du -sB1 "$out"
+          if (( status != 0 )); then
+            grep -E '^(FAILED|ninja: error)|error:|undefined symbol' build.log | tail -30 | cut -c1-300 || true
+            exit "$status"
+          fi
+          test "$reason" = finished
+          test -s "$out/libchrome_main_web.so"
+          readelf -h "$out/libchrome_main_web.so" | grep -E 'Machine: +AArch64'
+          sha256sum "$out/libchrome_main_web.so"
+      - name: Seal compiler outputs without the vendor header
+        id: seal
+        if: ${{ !cancelled() && (steps.build.outcome == 'failure' || steps.build.outcome == 'success') }}
+        env:
+          CACHE_KEY: ${{ secrets.OHOS_BUILD_CACHE_KEY }}
+          MAX_BYTES: '9600000000'
+        run: |
+          # Ubuntu 24.04, Bash 5, GNU tar, zstd and GnuPG 2
+          set -euo pipefail
+          test -n "$CACHE_KEY"
+          umask 077
+          tar -C "$RUNNER_TEMP/port/src" --exclude=phone_fido2_sdk.h -cf - out/OHOS |
+            zstd -3 -T2 | gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --compress-algo none --cipher-algo AES256 -o objects.gpg 3<<<"$CACHE_KEY"
+          bytes=$(stat -c %s objects.gpg)
+          echo "Encrypted checkpoint bytes=$bytes"
+          (( bytes < MAX_BYTES ))
+          echo 'ready=yes' >> "$GITHUB_OUTPUT"
+      - name: Save encrypted build progress
+        if: ${{ !cancelled() && steps.seal.outputs.ready == 'yes' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: objects.gpg
+          key: objects-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Report final space
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: |

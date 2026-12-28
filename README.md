@@ -4,7 +4,7 @@ Can a standard public GitHub Actions runner host a native engine build for ARM64
 
 ## Run the measurement
 
-Select **Actions → Engine feasibility → Run workflow** on the default branch. The single job uses a disposable Ubuntu 24.04 x64 runner with a 240-minute timeout. It requires no secrets or repository checkout. Run the workflow only on a GitHub-hosted runner. Its cleanup removes unused Android, .NET, Haskell and CodeQL directories from that disposable VM.
+Select **Actions → Engine feasibility → Run workflow** on the default branch. The single job uses a disposable Ubuntu 24.04 x64 runner with a 359-minute timeout. It requires no secrets or repository checkout. Run the workflow only on a GitHub-hosted runner. Its cleanup removes unused Android, .NET, Haskell and CodeQL directories from that disposable VM.
 
 The job checks access to Chromium Git and CIPD, verifies three Linux archives against [Chromium DEPS](https://chromium.googlesource.com/chromium/src/+/566635fe3ce2912169a6ca76a00a7ee1d8e400e9/DEPS), and runs the pinned Clang to emit a freestanding object. It checks the ELF architecture using readelf. Rust and Node are downloaded and verified only.
 
@@ -22,4 +22,12 @@ This does not validate on-device behavior, a security update, a full browser bui
 
 The job uses the [pinned port](https://github.com/nimmi114514/chromium-ohos/tree/3be06d7fe57712263c46772438f8292d499302e9) to sync Chromium DEPS without hooks or history. It checks free space every five seconds during sync and signals the sync group below 10 GB. This is a sampled safeguard. It prepares the pinned tools, checks the patch series and applies it to the disposable checkout.
 
-GN generates a reference ARM64 Chrome graph and Ninja queries the chrome_main_web target without building it. The arguments follow the port's Chrome profile with API 22 reference paths. The production configuration requires DevEco API 26 and the Online Authentication Kit header. This test does not run the production build script or supply that header.
+GN generates a reference ARM64 Chrome graph and Ninja queries the chrome_main_web target without building it. The arguments follow the port's Chrome profile with API 22 reference paths. The production configuration requires DevEco API 26 and the Online Authentication Kit header. The reference stage stops at graph generation.
+
+## API 26 build mode
+
+Only dispatch trusted revisions. By default the job ends after the reference test. For a build, the operator provisions two repository secrets through a secure channel. OHOS_SDK_DELIVERY contains a temporary HTTPS URL and hex key, IV and tag for an AES-256-GCM encrypted native SDK tarball. OHOS_BUILD_CACHE_KEY holds an independent random passphrase. Keep the passphrase stable across attempts. Remove the delivery secret after use. No SDK, keys or signing files belong in Git.
+
+The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
+
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit and passphrase. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
