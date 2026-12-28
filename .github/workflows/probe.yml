@@ -329,7 +329,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "876a09ec3a0fe1f7f1f0017b508623f13d78d1d5e7fb691c73ed8951737d5833  harden.mjs" | sha256sum -c -
+          echo "e67cd1736532d499be9831730eda39de333467992ccf9089f66b63da8927a9a2  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs)
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web

@@ -27,5 +27,5 @@ const check = execFileSync(process.execPath,[resolve('src/build/harden.mjs'),'--
 assert.deepEqual(check.trim().split('\n'),[
   'b3467d1d3a08332665658b169b96173b2504dfb2f07ac4a8aaa29ab22d3b84ad build/config/ohos/config.gni',
   '62baad3bf8f8f1c6621fc181a92a618b3b892251cc730e38322230d82cb36b1f ohos/adapter/multiprocess/child_process_manager.cc',
-  'f56ec172ce074e90923045a3826950c65d548ae11f40f606561490b23eeaaf2e sandbox/policy/linux/bpf_renderer_policy_linux.cc'
+  '31b78d44b414e470399b8ea8bd24016b151a8dafd036c367a713d1f1e1c0f8a4 sandbox/policy/linux/bpf_renderer_policy_linux.cc'
 ])

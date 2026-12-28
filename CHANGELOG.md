@@ -19,3 +19,4 @@
 ### Security
 
 - Backport the stable libxslt source changes, require isolated startup for isolated children and tighten the ARM64 renderer policy.
+- Match OpenHarmony musl pthread creation on ARM64 while denying other clone requests.

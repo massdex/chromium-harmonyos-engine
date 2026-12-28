@@ -41,6 +41,7 @@ stage('ohos/adapter/multiprocess/child_process_manager.cc', '6d5de2109e8264a19c4
 
 const evaluate = 'ResultExpr RendererProcessPolicy::EvaluateSyscall(int sysno) const {'
 stage('sandbox/policy/linux/bpf_renderer_policy_linux.cc', '23811e68631e7252191bec420d297bcc8070448f6769984c83a39c0063e2749e', [
+  ['#include <errno.h>', '#include <errno.h>\n#include <linux/sched.h>'],
   [evaluate, evaluate + `
 #if BUILDFLAG(IS_OHOS) && defined(__aarch64__)
   switch (sysno) {
@@ -52,8 +53,15 @@ stage('sandbox/policy/linux/bpf_renderer_policy_linux.cc', '23811e68631e7252191b
     case __NR_connect:
     case __NR_openat:
       return Error(EPERM);
-    case __NR_clone:
-      return RestrictCloneToThreadsAndEPERMFork();
+    case __NR_clone: {
+      // OpenHarmony musl pthread_create uses CLONE_DETACHED as well.
+      constexpr uint64_t kOhosThreadFlags =
+          CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD |
+          CLONE_SYSVSEM | CLONE_SETTLS | CLONE_PARENT_SETTID |
+          CLONE_CHILD_CLEARTID | CLONE_DETACHED;
+      const Arg<uint64_t> flags(0);
+      return If(flags == kOhosThreadFlags, Allow()).Else(Error(EPERM));
+    }
 #if defined(__NR_clone3)
     case __NR_clone3:
       return Error(ENOSYS);
