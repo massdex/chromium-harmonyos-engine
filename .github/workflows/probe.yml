@@ -18,6 +18,7 @@ jobs:
           # GitHub-hosted Ubuntu 24.04 x64, Bash 5, GNU coreutils, awk, sudo
           set -euo pipefail
           [[ "$RUNNER_KIND" == github-hosted && "$RUNNER_ARCH" == X64 ]]
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
           nproc
           free -b
           df -B1 .
@@ -262,6 +263,7 @@ jobs:
           set -euo pipefail
           if [[ -n "$DELIVERY" ]]; then echo 'compile=yes' >> "$GITHUB_OUTPUT"; fi
       - name: Import authenticated API 26 native files
+        id: native
         if: steps.mode.outputs.compile == 'yes'
         env:
           DELIVERY: ${{ secrets.OHOS_SDK_DELIVERY }}
@@ -288,6 +290,7 @@ jobs:
           }
           JS
           unset DELIVERY
+          echo "digest=$(sha256sum native.tgz | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           mkdir -p studio/sdk/default
           tar -xzf native.tgz -C studio/sdk/default
           grep -Eq '"version": *"26\.0\.0\.105"' studio/sdk/default/openharmony/native/oh-uni-package.json
@@ -298,8 +301,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: objects.gpg
-          key: objects-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: objects-${{ github.sha }}-
+          key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -329,11 +332,17 @@ jobs:
           JOBS: '4'
           RESERVE_BYTES: '16000000000'
           SLICE_SECONDS: '16200'
+          JOB_START: ${{ steps.workspace.outputs.started }}
+          JOB_SECONDS: '21540'
+          SAVE_MARGIN: '2400'
         run: |
           # Ubuntu 24.04, Bash 5, GNU coreutils, util-linux and pinned Ninja
           set -euo pipefail
           cd "$RUNNER_TEMP/port"
           start=$SECONDS
+          remaining=$((JOB_START+JOB_SECONDS-SAVE_MARGIN-$(date +%s)))
+          (( remaining > 0 )) || exit 1
+          if (( remaining < SLICE_SECONDS )); then SLICE_SECONDS=$remaining; fi
           out=src/out/OHOS
           setsid tools/ninja -C "$out" -j "$JOBS" -k 1 chrome_main_web > build.log 2>&1 &
           pid=$!
@@ -382,7 +391,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: objects.gpg
-          key: objects-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Report final space
         if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         run: |

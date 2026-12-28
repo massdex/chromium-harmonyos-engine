@@ -28,6 +28,11 @@ GN generates a reference ARM64 Chrome graph and Ninja queries the chrome_main_we
 
 Only dispatch trusted revisions. By default the job ends after the reference test. For a build, the operator provisions two repository secrets through a secure channel. OHOS_SDK_DELIVERY contains a temporary HTTPS URL and hex key, IV and tag for an AES-256-GCM encrypted native SDK tarball. OHOS_BUILD_CACHE_KEY holds an independent random passphrase. Keep the passphrase stable across attempts. Remove the delivery secret after use. No SDK, keys or signing files belong in Git.
 
-The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
+The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit and passphrase. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+
+The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
+
+- sysroot, build, llvm/lib/clang/15.0.4/lib/aarch64-linux-ohos and llvm/lib/aarch64-linux-ohos
+- oh-uni-package.json, compatible_config.json, nativeapi_syscap_config.json, ndk_system_capability.json and NOTICE.txt
