@@ -50,3 +50,5 @@ The job checks the decrypted engine against the build log and checks ARM64 share
 The API 26 job applies [the native build edits](src/build/harden.mjs) after setting the original input times. This keeps changed files newer than reused objects. Only select the earlier cache for the same baseline port, toolchain, SDK and build flags. The source editor checks the exact previous file hashes and downloads five hash-checked libxslt implementations from Chromium 159.0.8154.112. The engine remains 158.0.8116.0 and lacks other stable updates.
 
 The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
+
+Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all three native edit results in memory without fetching libxslt or modifying the checkout. Compare stdout with docs/build.md.

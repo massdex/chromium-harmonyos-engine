@@ -71,6 +71,11 @@ stage('sandbox/policy/linux/bpf_renderer_policy_linux.cc', '23811e68631e7252191b
 #endif`]
 ])
 
+if (process.argv[2] === '--check-native') {
+  for (const [path, text] of pending) console.log(sha(text), path)
+  process.exit(0)
+}
+
 // Only the implementation files changed in the stable libxslt source directory.
 const updates = [
   ['imports', 'bd4d61c12e7510cb43eabffdd0974eebd3307d5f918940138d67a04cc9d86a6a', 'a0bf65330494b5cf79feefe8c7b1dadbc789c56ec3e0bcae2d00f530f60ed0bf'],
