@@ -402,7 +402,7 @@ jobs:
           test -s "$out/libchrome_main_web.so"
           readelf -h "$out/libchrome_main_web.so" | grep -E 'Machine: +AArch64'
           sha256sum "$out/libchrome_main_web.so" "$out/libadapter.so"
-          grep -E '/(child_process_manager|bpf_renderer_policy_linux|pattern)\.o[[:space:]]' "$out/.ninja_log" | tail -12 || true
+          grep -E '/(child_process_manager|bpf_renderer_policy_linux)\.o[[:space:]]' "$out/.ninja_log" | tail -12 || true
       - name: Seal compiler outputs without the vendor header
         id: seal
         if: ${{ !cancelled() && (steps.build.outcome == 'failure' || steps.build.outcome == 'success') }}

@@ -10,7 +10,6 @@ await mod.link(specifier => import(specifier).then(() => new SourceTextModule({
   'node:assert/strict': 'export default null',
   'node:fs': 'export let readFileSync, writeFileSync',
   'node:crypto': 'export let createHash',
-  'node:child_process': 'export let execFileSync'
 }[specifier])))
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
