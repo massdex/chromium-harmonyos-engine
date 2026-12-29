@@ -305,7 +305,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-42e9c52213c3800b53b4e0e0de077799380b18ee-{0}-52352110390-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-f413e119916ea3497d771d3afbbf62f91fa3bd3f-{0}-52409708883-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -329,7 +329,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "e67cd1736532d499be9831730eda39de333467992ccf9089f66b63da8927a9a2  harden.mjs" | sha256sum -c -
+          echo "8aa8c701dc767d0b5f2e29884de56949e11021dbd85a6a7a3c4f79808271804d  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs)
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web

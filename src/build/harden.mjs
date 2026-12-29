@@ -19,6 +19,14 @@ function stage(path, digest, edits) {
   pending.set(path, text)
 }
 
+// Finish OHOS system font discovery before the renderer stops opening files.
+stage('content/renderer/renderer_main.cc', '68f076ef228aad9d74643fb24181f3aa0433c4b9c49e6bffd490b07b4138c283', [
+  ['#if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)',
+   `#if BUILDFLAG(IS_OHOS)
+  skia::DefaultFontMgr();
+#elif !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)`]
+])
+
 stage('build/config/ohos/config.gni', 'e694f8ce119c0dd53cf050e3e9c9d58a02a67d0ecab2412094ca1d7618971216', [
   ['isolated_level = 0', 'isolated_level = 1']
 ])
