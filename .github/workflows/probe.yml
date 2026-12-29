@@ -1,9 +1,69 @@
 name: Engine feasibility
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      transfer:
+        type: choice
+        options: [build, backup, restore]
+        default: build
+      checkpoint:
+        type: string
+      ticket:
+        type: string
+      digest:
+        type: string
 permissions: {}
 jobs:
+  checkpoint:
+    if: inputs.transfer == 'backup' || inputs.transfer == 'restore'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Validate exact checkpoint request
+        shell: bash
+        env:
+          ID: ${{ inputs.checkpoint }}
+          TICKET: ${{ inputs.ticket }}
+        run: |
+          set -euo pipefail
+          [[ "$ID" =~ ^objects-[a-f0-9]{40}-[a-f0-9]{64}-[0-9]+-[0-9]+$ ]]
+          [[ "$TICKET" =~ ^[a-f0-9]{32}$ ]]
+          curl --proto '=https' -fsSL --retry 3 -o checkpoint.mjs \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/checkpoint.mjs"
+          echo 'cc85e873729eef84b92d274c892f8b5f43725e7b9df629b6850981eef1b32087  checkpoint.mjs' | sha256sum -c -
+      - name: Locate exact cache entry
+        id: cached
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: objects.gpg
+          key: ${{ inputs.checkpoint }}
+          fail-on-cache-miss: ${{ inputs.transfer == 'backup' }}
+          lookup-only: ${{ inputs.transfer == 'restore' }}
+      - name: Transfer encrypted checkpoint
+        env:
+          LINKS: ${{ secrets[format('OHOS_PARTS_{0}', inputs.ticket)] }}
+          MODE: ${{ inputs.transfer }}
+          DIGEST: ${{ inputs.digest }}
+        run: node checkpoint.mjs
+      - name: Verify decryption and Ninja state without extracting source
+        shell: bash
+        env:
+          CACHE_KEY: ${{ secrets.OHOS_BUILD_CACHE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$CACHE_KEY"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt objects.gpg 3<<<"$CACHE_KEY" |
+            zstd -dc | tar -tf - > listing
+          grep -Fxq out/OHOS/.ninja_log listing
+          grep -Fxq out/OHOS/build.ninja listing
+      - name: Repopulate missing cache under original key
+        if: inputs.transfer == 'restore' && steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: objects.gpg
+          key: ${{ inputs.checkpoint }}
   probe:
-    if: vars.OHOS_RUNTIME_COMMIT != github.sha
+    if: inputs.transfer == 'build' && vars.OHOS_RUNTIME_COMMIT != github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 359
     defaults:
@@ -411,7 +471,7 @@ jobs:
           # Ubuntu 24.04, Bash 5 and GNU coreutils
           df -B1 "$RUNNER_TEMP" | tee -a "$GITHUB_STEP_SUMMARY"
   runtime:
-    if: vars.OHOS_RUNTIME_COMMIT == github.sha
+    if: inputs.transfer == 'build' && vars.OHOS_RUNTIME_COMMIT == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions: {}
