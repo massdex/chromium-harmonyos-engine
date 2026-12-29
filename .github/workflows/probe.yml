@@ -241,6 +241,9 @@ jobs:
           # Chromium 159 removed MINIBRANCH generation from DEPS and lastchange.py.
           sed -i '/"--minibranch-out", "build\/util\/MINIBRANCH"/d' scripts/prepare_build.py
           python3 scripts/prepare_build.py
+          # The OHOS allocator shim lacks Chromium 159's alloc-token support.
+          sed -i '/^    profile = \[$/a\        "use_alloc_token = false",' scripts/build_native.py
+          grep -Fxq '        "use_alloc_token = false",' scripts/build_native.py
           python3 scripts/apply_port.py --check
           python3 scripts/apply_port.py
           ln -s "$RUNNER_TEMP/reference" src/ohos_sdk
@@ -256,6 +259,7 @@ jobs:
           target_os = "ohos"
           target_cpu = "arm64"
           is_official_build = true
+          use_alloc_token = false
           is_debug = false
           is_component_build = false
           symbol_level = 0
