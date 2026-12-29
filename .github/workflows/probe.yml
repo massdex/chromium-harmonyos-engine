@@ -238,6 +238,8 @@ jobs:
           # Ubuntu 24.04, Bash 5, Python 3.12 and Git 2
           set -euo pipefail
           cd "$RUNNER_TEMP/port"
+          # Chromium 159 removed MINIBRANCH generation from DEPS and lastchange.py.
+          sed -i '/"--minibranch-out", "build\/util\/MINIBRANCH"/d' scripts/prepare_build.py
           python3 scripts/prepare_build.py
           python3 scripts/apply_port.py --check
           python3 scripts/apply_port.py
