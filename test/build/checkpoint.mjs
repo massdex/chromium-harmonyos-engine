@@ -15,10 +15,9 @@ mkdirSync('dist',{recursive:true})
 const cwd=mkdtempSync('dist/checkpoint-')
 const fake=`globalThis.fetch=async (u,o)=>{if(o?.body){
  if(u.pathname==='/bad')return Response.json({'content-hash':'incorrect'})
- if(u.pathname==='/busy')return Response.json({'content-hash':'unused'},{status:503})
  const crypto=await import('node:crypto')
  const sha=b=>crypto.createHash('sha256').update(b).digest()
- return Response.json({'content-hash':sha(sha(o.body)).toString('hex')})
+ return Response.json({'content-hash':sha(sha(o.body)).toString('hex')},{status:u.pathname==='/busy'?503:200})
 }return new Response('checkpoint')}`
 function run(mode,links=[url],digest=hash(sample)) {
   return spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(fake),entry],

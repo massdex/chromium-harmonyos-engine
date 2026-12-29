@@ -6,8 +6,7 @@ import {randomBytes} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 
 const [action,repo,root,selection]=process.argv.slice(2)
-// Match the runtime delivery part size, four build slots and upload link lifetime.
-const chunk=64*1024**2, parallel=4, ttl=3600
+const chunk=64*1024**2 // Match the runtime delivery part size.
 const poll=3000 // gh run watch --interval default, milliseconds
 const opts={encoding:'utf8',stdio:'pipe'}
 const call=(exe,args,input)=>execFileSync(exe,args,{...opts,input}).trim()
@@ -39,7 +38,7 @@ function save(path,data) {
   assert.equal(read(path),json)
 }
 async function link(path,upload) {
-  const payload=upload ? {duration:ttl,commit_info:{path,mode:'add',autorename:false,strict_conflict:true}} : {path}
+  const payload=upload ? {commit_info:{path,mode:'add',autorename:false,strict_conflict:true}} : {path}
   const tool=upload?'DROPBOX_GET_TEMPORARY_UPLOAD_LINK':'DROPBOX_GET_TEMPORARY_LINK'
   const {stdout}=await promisify(execFile)('composio',['execute',tool,'-d',JSON.stringify(payload)],
     {encoding:'utf8'})
@@ -50,10 +49,7 @@ async function link(path,upload) {
 async function links(folder,n,upload) {
   phase=upload?'upload links':'download links'
   const urls=[]
-  for(let i=0;i<n;i+=parallel) {
-    const batch=Array.from({length:Math.min(n-i,parallel)},(_,j)=>folder+'/part'+(i+j))
-    urls.push(...await Promise.all(batch.map(path=>link(path,upload))))
-  }
+  for(let i=0;i<n;i++) urls.push(await link(folder+'/part'+i,upload))
   assert.equal(new Set(urls).size,n)
   assert(Buffer.byteLength(JSON.stringify(urls))<48*1024)
   return JSON.stringify(urls)

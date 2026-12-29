@@ -11,7 +11,7 @@ dedicated folder and one operator per branch. Do not share its contents.
 
 Run sync after checkpoint saves and before cache expiration. It inventories the
 latest 100 branch entries. It exports each missing encrypted objects.gpg in 64 MiB
-parts, using four concurrent link requests and one spare link for the outer cache
+parts, using sequential link requests and one spare link for the outer cache
 wrapper. A second runner downloads the numbered parts, verifies the full SHA-256,
 decrypts and checks the Ninja file index. It populates a missing cache under the
 original key. Restore also checks a live cache without replacing it. Only use a
@@ -28,7 +28,7 @@ manifest pins the provider revisions, run, branch, source key and ciphertext has
 A successful restore receipt records the verifying run. Keep the manifest and
 parts together. Transfer batches must fit the 48 KiB GitHub secret limit.
 Run node --test test/build/checkpoint.mjs test/build/vault.mjs before use.
-The part size and one-hour temporary links follow the existing runtime delivery
-procedure. Content hashes follow Dropbox's [4 MiB blocks](https://www.dropbox.com/developers/reference/content-hash).
+The part size follows the existing runtime delivery procedure. Dropbox controls
+link expiration. Content hashes follow Dropbox's [4 MiB blocks](https://www.dropbox.com/developers/reference/content-hash).
 The controller follows the [cache endpoint page limit](https://docs.github.com/rest/actions/cache#list-github-actions-caches-for-a-repository)
 and the [Actions secret size limit](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions#storing-large-secrets).
