@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires the matching commit, decrypted archive SHA-256 and passphrase. An operator can set the OHOS_RESUME_COMMIT repository variable to a single reviewed full commit SHA to allow fallback to run 52245140231 on that commit only. Review matching source and flags before setting it. The SDK digest is checked automatically. Leave the variable unset for all other commits. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore uses the commit and SDK digest to select an encrypted archive, then checks that decryption succeeds. An operator can set the OHOS_RESUME_COMMIT repository variable to a single reviewed full commit SHA to allow fallback to run 52409708883 on that commit only. Review matching source and flags before setting it. The SDK digest is checked automatically. Leave the variable unset for all other commits. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -44,3 +44,15 @@ The OHOS input method needs the generated accessibility feature header. Ninja bu
 Set OHOS_RUNTIME_COMMIT to a reviewed revision to select recovery instead of compilation on that exact revision. On the same branch, select the successful run's exact OHOS_RUNTIME_CACHE key and OHOS_RUNTIME_SHA256 engine hash. Provide OHOS_RUNTIME_DESTINATIONS as a secret JSON array of single-use Dropbox upload URLs for consecutive 64 MiB pieces. Clear these settings after recovery.
 
 The job checks the decrypted engine against the build log and checks ARM64 shared libraries before delivery. The private archive contains the engine, available runtime companions and SHA256SUMS. Missing companions require investigation before packaging. Concatenate the numbered pieces in order, verify the archive hash from the job and verify SHA256SUMS after extraction. No signing or installation occurs.
+
+## Native hardening
+
+The API 26 job applies [the native build edits](src/build/harden.mjs) after setting the original input times. This keeps changed files newer than reused objects. Only select the earlier cache for the same baseline port, toolchain, SDK and build flags. The source editor checks the exact previous file hashes and downloads five hash-checked libxslt implementations from Chromium 159.0.8154.112. The engine remains 158.0.8116.0 and lacks other stable updates.
+
+The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
+
+Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all four native edit results in memory without fetching libxslt or modifying the checkout. Compare stdout with docs/build.md.
+
+OHOS now initializes the system font manager synchronously before the renderer starts its file restrictions. Compare system and web fonts on device to verify text layout and visible pixels.
+
+On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony musl (third_party_musl at 07fa503bf652dcaad71e88c9c2bcb93bdc56efc2, src/thread/pthread_create.c). That implementation includes CLONE_DETACHED. The Chromium 158 glibc check does not. All other clone requests receive EPERM. This change targets the observed startup SIGSYS. Its cause remains unconfirmed until device testing.
