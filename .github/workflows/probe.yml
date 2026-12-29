@@ -246,6 +246,10 @@ jobs:
           grep -Fxq '        "use_alloc_token = false",' scripts/build_native.py
           python3 scripts/apply_port.py --check
           python3 scripts/apply_port.py
+          # The 159 browser depends on traffic_annotation_proto on non-Mac desktops.
+          privacy=src/chrome/browser/privacy/BUILD.gn
+          grep -Fxq 'if (is_win || is_linux || is_android || is_chromeos) {' "$privacy"
+          sed -i 's/^if (is_win || is_linux || is_android || is_chromeos) {$/if (is_win || is_linux || is_android || is_chromeos || is_ohos) {/' "$privacy"
           # New desktop settings search targets were added after the OHOS port.
           for file in src/chrome/browser/ui/webui/settings/search/{,mojom/}BUILD.gn; do
             grep -Fxq 'assert(is_win || is_mac || is_linux || is_chromeos)' "$file"
