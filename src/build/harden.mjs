@@ -118,6 +118,21 @@ stage('services/preferences/tracked/pref_hash_filter.cc', '3352796958dc4f0072975
   ['job && migrated_paths_.empty() && already_reset_paths.empty()', 'job && already_reset_paths.empty()']
 ])
 
+// 159 reserves 10 for Android Desktop. Keep OHOS distinct in study filters.
+stage('components/variations/proto/study.proto', '5317e74ae69626458471ff3005b695ee1952aacbb8d9568cae9bc8660b78aee2', [
+  ['// Downstream OHOS platform; retain its existing wire value.\n    PLATFORM_OHOS = 10;',
+   '// Downstream OHOS platform.\n    PLATFORM_OHOS = 11;']
+])
+
+// Match the Linux desktop width in both halves of the WebUI toolbar.
+stage('chrome/browser/resources/webui_toolbar/location_bar.ts', '578cee08d4d723f983f2cb4cf300603242c2733e17693160a5c72f0528049302', [
+  ['<if expr="is_linux">', '<if expr="is_linux or is_ohos">']
+])
+stage('chrome/browser/ui/views/location_bar/webui_location_bar.cc', 'e3e8d9aaf044347b6134cde9bd0242f60aa1cddc6742f8559f731c351ec0a441', [
+  ['#elif BUILDFLAG(IS_LINUX)\n  constexpr int kPreferredWidth = 358;',
+   '#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_OHOS)\n  constexpr int kPreferredWidth = 358;']
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)
