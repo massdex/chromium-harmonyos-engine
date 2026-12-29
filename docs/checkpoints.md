@@ -20,11 +20,15 @@ existing compile workflow still controls eligibility. Restore never launches a
 build. Keep OHOS_BUILD_CACHE_KEY available in the native secret store. Losing it
 makes the archives unusable.
 
-The controller polls every ten seconds. Each transfer gets a unique OHOS_PARTS_
+The controller polls every three seconds. Each transfer gets a unique OHOS_PARTS_
 secret with temporary links. On interruption inspect the run before retrying,
 remove any orphan transfer secret after the run and re-run sync. An interrupted
 upload occupies its own random folder. Never overwrite partial uploads. The
 manifest pins the provider revisions, run, branch, source key and ciphertext hash.
 A successful restore receipt records the verifying run. Keep the manifest and
 parts together. Transfer batches must fit the 48 KiB GitHub secret limit.
-Run node --test test/build/checkpoint.mjs before use.
+Run node --test test/build/checkpoint.mjs test/build/vault.mjs before use.
+The part size and one-hour temporary links follow the existing runtime delivery
+procedure. Content hashes follow Dropbox's [4 MiB blocks](https://www.dropbox.com/developers/reference/content-hash).
+The controller follows the [cache endpoint page limit](https://docs.github.com/rest/actions/cache#list-github-actions-caches-for-a-repository)
+and the [Actions secret size limit](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions#storing-large-secrets).

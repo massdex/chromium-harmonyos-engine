@@ -6,8 +6,10 @@ import {randomBytes} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 
 const [action,repo,root,selection]=process.argv.slice(2)
-const chunk=64*1024**2, parallel=4, poll=10000, ttl=3600
-const opts={encoding:'utf8',stdio:'pipe',maxBuffer:16*1024**2}
+// Match the runtime delivery part size, four build slots and upload link lifetime.
+const chunk=64*1024**2, parallel=4, ttl=3600
+const poll=3000 // gh run watch --interval default, milliseconds
+const opts={encoding:'utf8',stdio:'pipe'}
 const call=(exe,args,input)=>execFileSync(exe,args,{...opts,input}).trim()
 const gh=(...args)=>call('gh',args)
 const target=['-R',repo]
@@ -23,6 +25,7 @@ function pin() {
   assert.equal(gh('api','repos/'+repo+'/collaborators','--jq','length'),'1')
 }
 function caches() {
+  // One full page of GitHub's Actions cache API (maximum 100 entries).
   return JSON.parse(gh('cache','list',...target,'--ref','refs/heads/'+branch,
     '--limit','100','--json','key,sizeInBytes,ref')).filter(c=>keyPattern.test(c.key))
 }
@@ -39,7 +42,7 @@ async function link(path,upload) {
   const payload=upload ? {duration:ttl,commit_info:{path,mode:'add',autorename:false,strict_conflict:true}} : {path}
   const tool=upload?'DROPBOX_GET_TEMPORARY_UPLOAD_LINK':'DROPBOX_GET_TEMPORARY_LINK'
   const {stdout}=await promisify(execFile)('composio',['execute',tool,'-d',JSON.stringify(payload)],
-    {encoding:'utf8',timeout:120000})
+    {encoding:'utf8'})
   const url=stdout.match(/https:\/\/[^"\s]+/g)?.find(x=>/^https:\/\/([\w.-]+\.)?dropbox(api|usercontent)?\.com\//.test(x))
   assert(url)
   return url

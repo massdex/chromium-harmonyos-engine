@@ -28,6 +28,7 @@ jobs:
           set -euo pipefail
           [[ "$ID" =~ ^objects-[a-f0-9]{40}-[a-f0-9]{64}-[0-9]+-[0-9]+$ ]]
           [[ "$TICKET" =~ ^[a-f0-9]{32}$ ]]
+          node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'
           curl --proto '=https' -fsSL --retry 3 -o checkpoint.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/checkpoint.mjs"
           echo 'cc85e873729eef84b92d274c892f8b5f43725e7b9df629b6850981eef1b32087  checkpoint.mjs' | sha256sum -c -

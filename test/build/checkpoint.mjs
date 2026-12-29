@@ -14,6 +14,8 @@ const url='https://content.dropboxapi.com/test'
 mkdirSync('dist',{recursive:true})
 const cwd=mkdtempSync('dist/checkpoint-')
 const fake=`globalThis.fetch=async (u,o)=>{if(o?.body){
+ if(u.pathname==='/bad')return Response.json({'content-hash':'incorrect'})
+ if(u.pathname==='/busy')return Response.json({'content-hash':'unused'},{status:503})
  const crypto=await import('node:crypto')
  const sha=b=>crypto.createHash('sha256').update(b).digest()
  return Response.json({'content-hash':sha(sha(o.body)).toString('hex')})
@@ -33,6 +35,9 @@ test('rejects an unrelated upload host without printing its URL',()=>{
   const r=run('backup',['https://example.com/private'])
   assert.notEqual(r.status,0)
   assert(!r.stderr.includes('private'))
+})
+test('requires Dropbox to acknowledge the correct bytes',()=>{
+  for(const path of ['bad','busy']) assert.equal(run('backup',[url.replace('test',path)]).status,1)
 })
 test('restores only matching bytes',()=>{
   const r=run('restore')
