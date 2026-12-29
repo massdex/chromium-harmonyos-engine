@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-628748ce261095f7e077161e218b46bf6a72ff02-{0}-52503635503-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-2bcc2cf1f45d0573c6e8958b49244c61ca00ad9f-{0}-52554999335-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -437,6 +437,13 @@ jobs:
               touch -d @1798540482 -- "src/$path"
             done < edits.sha256
           fi
+          # OHOS exposes RTLD_DI_LINKMAP without dlinfo. Use LiteRT's own
+          # logging fallback. Pin the edit time after the previous compile.
+          litert=src/third_party/litert/src/litert/cc/internal/litert_shared_library.h
+          echo "c590d9a732de8054d4aed8288324d6bfa2cac565d77391841f91ab8aa29d785f  $litert" | sha256sum -c -
+          sed -E -i 's/^#ifdef (RTLD_DI_LINKMAP|RTLD_DI_LMID)$/#if defined(\1) \&\& !defined(__OHOS__) \&\& !defined(OSOHOS)/' "$litert"
+          echo "653838a5159cec4b991b4bba62d3f13b7b03603fca46f870a34cb56b4f8d9c14  $litert" | sha256sum -c -
+          touch -d @1798563363 "$litert"
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web
           # The OHOS IME can start before this generated accessibility header.
