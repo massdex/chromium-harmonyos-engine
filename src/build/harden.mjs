@@ -85,6 +85,39 @@ stage('sandbox/policy/linux/bpf_renderer_policy_linux.cc', '23811e68631e7252191b
 #endif`]
 ])
 
+// OHOS uses the Linux procfs iterator, including its new constructor.
+const procfs = '#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)'
+stage('base/process/process_iterator.h', '1725e27218c272275fe00ac94290985558d51ed9507b4d3aa6e884b9e62734d8',
+  ['  // Iterates over', '  const FilePath procfs_dir_path_;'].map(next => [
+    procfs + '\n' + next, procfs + ' || BUILDFLAG(IS_OHOS)\n' + next
+  ]))
+
+// MemorySample now declares this member on every platform.
+stage('base/memory/available_memory_monitor.h', '8451b026e0735ef3693d52f7e1a18c1a259bf87de40db185f619c0ad19b6f0f6', [
+  [`#if BUILDFLAG(IS_OHOS)
+    // Physical memory capacity from the same sample as the available bytes.
+    base::ByteSize total_physical_bytes;
+#endif
+`, '']
+])
+
+// Construct trust values at use time, retaining the port's certificate rules.
+stage('net/cert/internal/trust_store_ohos.cc', '853a8c0fc824d1e78bbc229cc6c42889aa42e43fdf0b071d3738cad182044f92', [
+  ['constexpr bssl::CertificateTrust kRootCertTrust =', 'bssl::CertificateTrust RootCertTrust() { return'],
+  ['.WithRequireLeafSelfSigned();\n\n// Applicatioin', '.WithRequireLeafSelfSigned();\n}\n\n// Applicatioin'],
+  ['constexpr bssl::CertificateTrust kUserTrust =', 'bssl::CertificateTrust UserTrust() { return'],
+  ['ForTrustedLeaf().WithRequireLeafSelfSigned();', 'ForTrustedLeaf().WithRequireLeafSelfSigned();\n}']
+])
+const trust = 'net/cert/internal/trust_store_ohos.cc'
+pending.set(trust, pending.get(trust).replaceAll('kRootCertTrust', 'RootCertTrust()')
+  .replaceAll('kUserTrust', 'UserTrust()'))
+
+// 159 removed the first-run migration path. Preserve reset checks.
+stage('services/preferences/tracked/pref_hash_filter.cc', '3352796958dc4f00729757996ce6b5f140f5fcdc1e46e92933a7899266c3b832', [
+  ['Keep migration and any possible reset', 'Keep any possible reset'],
+  ['job && migrated_paths_.empty() && already_reset_paths.empty()', 'job && already_reset_paths.empty()']
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)

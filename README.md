@@ -51,7 +51,7 @@ The API 26 job applies [the native build edits](src/build/harden.mjs) after sett
 
 The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
 
-Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all four native edit results in memory without modifying the checkout. Compare stdout with docs/build.md.
+Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all eight native edit results in memory without modifying the checkout. Compare stdout with docs/build.md.
 
 OHOS now initializes the system font manager synchronously before the renderer starts its file restrictions. Compare system and web fonts on device to verify text layout and visible pixels.
 
