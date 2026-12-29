@@ -1,5 +1,7 @@
 # Changelog
 
+- Initialize OHOS system fonts before renderer sandbox activation. Include the new desktop Settings search targets in the OHOS graph.
+
 ## [Unreleased]
 
 ### Added
