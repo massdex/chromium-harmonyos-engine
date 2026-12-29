@@ -133,6 +133,69 @@ stage('chrome/browser/ui/views/location_bar/webui_location_bar.cc', 'e3e8d9aaf04
    '#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_OHOS)\n  constexpr int kPreferredWidth = 358;']
 ])
 
+stage('base/process/process_handle.h', 'da4750b42f3a3fa1c6119f51bbfba330d112073ffccfcedded0cebad92d26f7d', [
+  ['#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)', '#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_OHOS)']
+])
+
+stage('base/allocator/partition_allocator/src/partition_alloc/partition_tls.h', '0dd02678f8a158b2d6637fc1e8bd3030307d335da1b2ee59cfef92ecf2b78e32', [
+  ['    1392 +', `    // OHOS embeds a POSIX mutex instead of the Linux futex word.
+#if PA_BUILDFLAG(IS_OHOS)
+    sizeof(pthread_mutex_t) +
+#endif
+    1392 +`]
+])
+
+stage('media/capture/video/ohos/ohos_capture_delegate.cc', '807cba97cd303e6934a23d5a50e9cf3e3e064d714625fc02587e15ddc771c1a7', [
+  [`RotateAndBlobify(
+          data.data(), base::checked_cast<uint32_t>(data.size()), format,
+          rotation);`, 'RotateAndBlobify(data, format, rotation);']
+])
+
+stage('media/gpu/ohos/video_frame_factory_impl.h', '574a6ca61eb00acbe5355514914467450248342270f23057d4293ac414168a2c', [
+  [`      bool video_frame_copy_required,
+`, ''],
+  [`  bool video_frame_copy_required_ = true;
+
+`, '']
+])
+
+stage('media/gpu/ohos/video_frame_factory_impl.cc', 'eba2905c3d6e44d000260442945f47ef4f27756bf6a961c954c8f8c6caa841d9', [
+  ['pixel_format, video_frame_copy_required_, gpu_task_runner_', 'pixel_format, gpu_task_runner_'],
+  [`    bool video_frame_copy_required,
+`, ''],
+  [`  frame->metadata().copy_required = video_frame_copy_required;
+`, '']
+])
+
+stage('third_party/blink/renderer/core/layout/layout_theme_ohos.cc', '71f299c713464ba4a63c1803203ab5509458e80ff12a13cd427fade85e36a57c', [
+  ['#include "third_party/blink/public/mojom/frame/color_scheme.mojom-blink.h"', `#include "base/no_destructor.h"
+#include "third_party/blink/public/mojom/frame/color_scheme.mojom-blink.h"`],
+  [`  DEFINE_STATIC_REF(LayoutTheme, layout_theme, (LayoutThemeOhos::Create()));
+  return *layout_theme;`, `  static const base::NoDestructor<scoped_refptr<LayoutTheme>> layout_theme(
+      LayoutThemeOhos::Create());
+  return **layout_theme;`]
+])
+
+stage('media/filters/ohos/ohos_audio_decoder.cc', 'ab1137d1174306764f0e2d4921f6e8c6c634a635c13eddb20f7b0edd042d6b59', [
+  ['  frame_count = out.size_ / bytes_per_frame;', `  if (out.size_ > out.data_.size() || out.size_ % bytes_per_frame != 0) {
+    return false;
+  }
+  frame_count = out.size_ / bytes_per_frame;`],
+  [`  // channel_data is a AudioBufferMemoryPool and memcpy should not have problem
+  memcpy(audio_buffer->channel_data()[0], out.data_.data(), out.size_);`, '  audio_buffer->interleaved_data().copy_from(base::span(out.data_).first(out.size_));']
+])
+
+stage('content/browser/eye_dropper_chooser_impl.cc', 'f5475d95f1db16689f08cdd7dc662f2a1ee05f2bc0a50e0a2bd961ecf7c473a2', [
+  ['  new EyeDropperChooserImpl(*render_frame_host, std::move(receiver));', `  base::MakeSelfDeleting<EyeDropperChooserImpl>(*render_frame_host,
+                                                std::move(receiver));`]
+])
+
+stage('content/browser/BUILD.gn', '719cafa0c581bc25e9e84a0a9137eeabd5f8b1fea48afa7209225b540612a48c', [
+  [`      "memory/swap_metrics_driver_impl_ohos.cc",
+      "memory/swap_metrics_driver_impl_ohos.h",
+`, '']
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)

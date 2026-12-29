@@ -34,5 +34,14 @@ assert.deepEqual(check.trim().split('\n'),[
   '472cff60b6fdf2adc91adcd9dafde53adffc33111001343b1d27fb8f9f0b8668 services/preferences/tracked/pref_hash_filter.cc',
   'de4029af9949f0ba2aaff03cdc0a964c078dd998c974a4892bd4ae8a91995dc5 components/variations/proto/study.proto',
   '6d80d210385af593700d8ae02cbc2af8c0a83d899ad471f6c32061184b99e841 chrome/browser/resources/webui_toolbar/location_bar.ts',
-  '159bdb160556ad9b5306d2962045a32ec6eba680cbb60b2cfd791915a36cae12 chrome/browser/ui/views/location_bar/webui_location_bar.cc'
+  '159bdb160556ad9b5306d2962045a32ec6eba680cbb60b2cfd791915a36cae12 chrome/browser/ui/views/location_bar/webui_location_bar.cc',
+  '6f5182bb558b038df320a6f7e1d8286febbba6de3f9c700cf60d211400a3da09 base/process/process_handle.h',
+  'ab54c6ec31b2c72f0d2c77bc25726b250f68c6142e9690786a4797105717c4db base/allocator/partition_allocator/src/partition_alloc/partition_tls.h',
+  '021344f114c0878ca927869be0465913e1021ee60037bbb585c3472887e7021f media/capture/video/ohos/ohos_capture_delegate.cc',
+  'e02f3ab655c1c515bb7761faef949bc1c294fbb370227ed3061aa3ea36d683e0 media/gpu/ohos/video_frame_factory_impl.h',
+  '90c8d42a7c9ef35eafbb34f6f01b75b7edc9609a40f5008c6c0c27c588bc9108 media/gpu/ohos/video_frame_factory_impl.cc',
+  'b0d5c8dbe21f9b46201a43dca3ac361703611473822bfb853d28cfebee3a1e96 third_party/blink/renderer/core/layout/layout_theme_ohos.cc',
+  'f1758532bbcd1e9ecb4ccf69c4f991bb29365aedd436353796d2f5fcc029387e media/filters/ohos/ohos_audio_decoder.cc',
+  'de94349288590d0bc796985c0afa22b836524ec105e8e728d946a1a14141d617 content/browser/eye_dropper_chooser_impl.cc',
+  '40890e2bf6d1b0ccf29b0c555c7236df6d0ce82559ca19e62e7ec224768aecd1 content/browser/BUILD.gn'
 ])
