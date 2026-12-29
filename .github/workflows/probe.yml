@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-d116b143ef470a7a5d5d9f551e747a95dd914d26-{0}-52621722738-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-ab5b60016d8ed18305ab4ee780f3822190551654-{0}-52628117847-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -427,7 +427,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "5ba9686f7a51176da046491e79756c138c379a81eeef336f9668168d8a62678b  harden.mjs" | sha256sum -c -
+          echo "8a7d08bc14c36acb9e5dea65d9767956be5b29762532563cb0d8c362af293137  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.

@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- Register the desktop browser and profile badge preferences on HarmonyOS so that the profile picker can finish sign-in.
 - Use the Linux desktop list identifiers for Safe Browsing v4 on HarmonyOS. Keep the Chromium service and its existing configuration.
 - Fit transparent web app artwork on a contrasting desktop tile and preserve opaque icons. Fail a shortcut request if the icon cannot be encoded.
 - Request a 128-pixel PNG for new HarmonyOS web app shortcuts instead of stretching the 32-pixel fallback.

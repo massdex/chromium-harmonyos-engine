@@ -288,6 +288,21 @@ stage('chrome/browser/chrome_content_browser_client_navigation_throttles.cc', '8
    desktop + ' || BUILDFLAG(IS_OHOS)\n  WebAppSettingsNavigationThrottle::MaybeCreateAndAdd(registry);\n#endif\n' + desktop]
 ])
 
+// The desktop profile picker reads badge and label preferences when sign-in
+// finishes. Enable both original registration blocks without changing defaults.
+const badgePrefs = [
+  ['kEnterpriseCustomLabelForBrowser', 'prefs::kNTPFooterManagementNoticeEnabled, true);'],
+  ['kEnterpriseLogoUrlForProfile', 'prefs::kEnterpriseProfileBadgeToolbarSettings,\n                                0);']
+]
+stage('chrome/browser/ui/browser_ui_prefs.cc', 'ee729a1902d9e3c2e4fcd2309d2ad0dbd958f22e6729d58a0c02158a1743145b',
+  badgePrefs.flatMap(([first, last]) => {
+    const line = '\n  registry->RegisterStringPref(prefs::' + first + ','
+    return [
+      [desktop + line, desktop + ' || BUILDFLAG(IS_OHOS)' + line],
+      [last + '\n' + desktop.replace('#if ', '#endif  // '), last + '\n#endif']
+    ]
+  }))
+
 // StoreKit pins one PNG under 100 KB. Chromium generates 128px icons,
 // large enough for the Fold's 100px desktop tile even at 1x image scale.
 stage('chrome/browser/web_applications/os_integration/web_app_shortcut.cc', 'ed289bc89c1e437179f7b7bd5df97a530367d40083355561eab07f15e1d51aae', [
