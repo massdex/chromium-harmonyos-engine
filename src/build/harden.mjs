@@ -214,9 +214,19 @@ stage('chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc', '769
   ['gfx::Size(qr_size + qr_margin, qr_size + qr_margin)', 'gfx::Size(kQrCodeImageSize + kQrCodeMargin, kQrCodeImageSize + kQrCodeMargin)']
 ])
 
+/** Move a pinned desktop block into the adjacent guard that includes OHOS. */
+function moveBefore(block, anchor) {
+  return [[block, ''], [anchor, block + anchor]]
+}
+
 // The shared desktop entry verifies the file before calling the OHOS adapter.
+// App Home and App Settings already build for OHOS. Match the binder deps.
 stage('chrome/browser/BUILD.gn', 'ecca035c78c1eea7d24482419ad48026d558b6f97286763916d8f53c6ac2ffb6', [
-  ['      "platform_util_ohos.cc",', '      "platform_util.cc",\n      "platform_util_ohos.cc",']
+  ['      "platform_util_ohos.cc",', '      "platform_util.cc",\n      "platform_util_ohos.cc",'],
+  ...moveBefore(`        "//chrome/browser/ui/webui/app_home",
+        "//chrome/browser/ui/webui/app_home:mojo_bindings",
+        "//chrome/browser/ui/webui/app_settings",
+`, '        "//chrome/browser/ui/webui/intro",')
 ])
 
 // The desktop controller returns nullptr on OHOS. Keep policy service
@@ -228,6 +238,47 @@ stage('chrome/browser/enterprise/connectors/device_trust/device_trust_connector_
       return service;
     }
 #endif`]
+])
+
+// The port links the native controllers but omits their resources and Mojo
+// registration. Include only the app pages, leaving other desktop APIs alone.
+const appPages = ['app_home', 'app_settings']
+const packAnchor = '    if (enable_dice_support || is_chromeos) {\n      sources += [ "$root_gen_dir/chrome/batch_upload_resources.pak" ]'
+stage('chrome/chrome_paks.gni', '88f4e5d0102780563bca0ed3fe5323c986a7add80cdf39e96a48a9f5175bd634', [
+  [packAnchor, '    if (is_ohos) {\n' + appPages.map(page =>
+    `      sources += [ "$root_gen_dir/chrome/${page}_resources.pak" ]\n` +
+    `      deps += [ "//chrome/browser/resources/${page}:resources" ]\n`
+  ).join('') + '    }\n\n' + packAnchor]
+])
+
+stage('chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc', 'c61e98fa6d572fbafa79810dd9fce6f27ed94a5d420640d61bd680d761135504', [
+  ...moveBefore(`#include "chrome/browser/ui/webui/app_home/app_home.mojom.h"  // nogncheck
+#include "chrome/browser/ui/webui/app_home/app_home_ui.h"  // nogncheck
+#include "chrome/browser/ui/webui/app_settings/web_app_settings_ui.h"  // nogncheck
+`, '// The intro Mojo targets also exist on ChromeOS;'),
+  ...moveBefore(`  RegisterWebUIControllerInterfaceBinder<::app_home::mojom::PageHandlerFactory,
+                                         webapps::AppHomeUI>(map);
+`, '  RegisterWebUIControllerInterfaceBinder<\n      history_sync_optin::mojom::PageHandlerFactory,'),
+  ...moveBefore(`  RegisterWebUIControllerInterfaceBinder<
+      app_management::mojom::PageHandlerFactory, WebAppSettingsUI>(map);
+
+`, '  RegisterWebUIControllerInterfaceBinder<\n      history_sync_optin::mojom::PageHandlerFactory,')
+])
+
+stage('chrome/browser/ui/webui/chrome_web_ui_configs.cc', 'e9d6a7f9822ad7bf395b89911d4294b3cedb52a63db41e6508f76df85bcf1829', [
+  ...moveBefore('#include "chrome/browser/ui/webui/app_settings/web_app_settings_ui.h"\n',
+                '#include "chrome/browser/ui/webui/signin/history_sync_optin/history_sync_optin_ui.h"'),
+  ...moveBefore('  map.AddWebUIConfig(std::make_unique<WebAppSettingsUIConfig>());\n',
+                '  map.AddWebUIConfig(std::make_unique<HistorySyncOptinUIConfig>());')
+])
+
+// Validate the installed web app and profile before serving app settings.
+const desktop = '#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)'
+stage('chrome/browser/chrome_content_browser_client_navigation_throttles.cc', '82cbc6c3fd4416605e6ed8f8ef82ca1c264cfdc2b6dd04007b3d42f551292f26', [
+  ['#include "chrome/browser/ui/webui/app_settings/web_app_settings_navigation_throttle.h"\n#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)',
+   '#endif\n\n' + desktop + ' || BUILDFLAG(IS_OHOS)\n#include "chrome/browser/ui/webui/app_settings/web_app_settings_navigation_throttle.h"\n#endif'],
+  [desktop + '\n  WebAppSettingsNavigationThrottle::MaybeCreateAndAdd(registry);',
+   desktop + ' || BUILDFLAG(IS_OHOS)\n  WebAppSettingsNavigationThrottle::MaybeCreateAndAdd(registry);\n#endif\n' + desktop]
 ])
 
 if (process.argv[2] === '--check-native') {

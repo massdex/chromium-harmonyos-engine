@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- Include the Apps and App Settings pages on HarmonyOS with their native handlers and the installed-app navigation check.
 - Generate the accessibility feature header before compiling the OHOS input method and retain existing build progress.
 
 ### Added
