@@ -55,5 +55,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '809faa7b6fe6b2eecd71ffb87adc055e4062eb47f2f918bef887aa893bb5d925 chrome/browser/ui/webui/app_settings/web_app_settings_ui.h',
   '11d1f1bfcb209132df80134d7142052a90e3515d0f357dca8bd2498aa47846be chrome/browser/ui/webui/chrome_web_ui_configs.cc',
   '3bc31f65ec441f121dde7664026121060dfe9a4e4fd71e4d93b879b9bc1d1a0c chrome/browser/chrome_content_browser_client_navigation_throttles.cc',
-  '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc'
+  '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc',
+  'a58268179fce1ca40182830289f09b4fd702c7b9bcff6e0b0e5142c4dd02299a components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc',
+  '5bf3c81f4ea98582ecb993e7a8c295715d36c27416c36d4a9572b171d5582d65 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc'
 ])

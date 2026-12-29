@@ -299,6 +299,48 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut.cc', 'ed2
   static constexpr int kDesiredIconSizesForShortcut[] = {32};`]
 ])
 
+// OHOS uses the desktop database and list set. The final upstream fallback
+// is Android, which asks the update service for mobile list identifiers.
+stage('components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc', '8ea98f7b3bc757c64d7654341a8c8f0a54ecae25db8cca754bf9ac73e9112b4d', [
+  ['#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)\n  return LINUX_PLATFORM;',
+   '#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_OHOS)\n  return LINUX_PLATFORM;']
+])
+
+// StoreKit takes one foreground file. Keep opaque artwork intact.
+// Fit transparent artwork inside 80% of the tile, with contrast for pale logos.
+// Pass the final image to the original checksum and persistence path.
+stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc', '408dffd7729526e34ee00dd52094419a519acbab32e8058a978138612ed11d83', [
+  ['#include "ui/gfx/image/image_family.h"', `#include "ui/gfx/color_analysis.h"
+#include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/size_f.h"
+#include "ui/gfx/image/image_family.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_skia_operations.h"`],
+  ['      // If the bitmap could not be encoded to PNG format, skip it.\n', ''],
+  ['      continue;\n    }\n    if (!base::WriteFile(icon_file, *png_data))',
+   '      return false;\n    }\n    if (!base::WriteFile(icon_file, *png_data))'],
+  ['  if (!CheckAndSaveIcon(icon_file, shortcut_info.favicon)) {',
+   `  const int side = GetDesiredIconSizesForShortcut().back();
+  gfx::ImageFamily tile;
+  const gfx::Image* icon = shortcut_info.favicon.GetBest(side, side);
+  if (icon && !icon->IsEmpty()) {
+    const SkBitmap bitmap = icon->AsBitmap();
+    if (bitmap.pixmap().computeIsOpaque()) {
+      tile.Add(shortcut_info.favicon.CreateExact(side, side));
+    } else {
+      const int inner = side * 4 / 5;
+      const auto logo = shortcut_info.favicon.CreateExact(inner, inner);
+      const SkColor dominant = color_utils::CalculateKMeanColorOfBitmap(bitmap);
+      const bool pale = color_utils::GetContrastRatio(dominant, SK_ColorWHITE) <
+                        color_utils::kMinimumVisibleContrastRatio;
+      tile.Add(gfx::ImageSkiaOperations::CreateImageWithRoundRectBackground(
+          gfx::SizeF(side, side), 0, pale ? SK_ColorDKGRAY : SK_ColorWHITE,
+          logo.AsImageSkia()));
+    }
+  }
+  if (tile.empty() || !CheckAndSaveIcon(icon_file, tile)) {`]
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)
