@@ -51,6 +51,8 @@ The API 26 job applies [the native build edits](src/build/harden.mjs) after sett
 
 The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
 
-Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all three native edit results in memory without fetching libxslt or modifying the checkout. Compare stdout with docs/build.md.
+Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all four native edit results in memory without fetching libxslt or modifying the checkout. Compare stdout with docs/build.md.
+
+OHOS now initializes the system font manager synchronously before the renderer starts its file restrictions. Compare system and web fonts on device to verify text layout and visible pixels.
 
 On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony musl (third_party_musl at 07fa503bf652dcaad71e88c9c2bcb93bdc56efc2, src/thread/pthread_create.c). That implementation includes CLONE_DETACHED. The Chromium 158 glibc check does not. All other clone requests receive EPERM. This change targets the observed startup SIGSYS. Its cause remains unconfirmed until device testing.

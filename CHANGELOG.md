@@ -1,5 +1,7 @@
 # Changelog
 
+- Initialize OHOS system fonts before renderer sandbox activation. Pin incremental recovery to the prior Chromium 158 checkpoint.
+
 ## [Unreleased]
 
 ### Added
