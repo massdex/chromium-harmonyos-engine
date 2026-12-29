@@ -52,6 +52,8 @@ assert.deepEqual(check.trim().split('\n'),[
   'b3751695869042139915b500b18e5dafc3e4d09079709f0caf87be4b5783c643 chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc',
   '301f9c934698e3cf15785c90c327e4c080848e72ca1f06b38abab301a5baf7e2 chrome/chrome_paks.gni',
   '39e095801a02d83fbc846127bbdc1eee369bfaa3bbdac341585efcaf272de2b7 chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc',
+  '809faa7b6fe6b2eecd71ffb87adc055e4062eb47f2f918bef887aa893bb5d925 chrome/browser/ui/webui/app_settings/web_app_settings_ui.h',
   '11d1f1bfcb209132df80134d7142052a90e3515d0f357dca8bd2498aa47846be chrome/browser/ui/webui/chrome_web_ui_configs.cc',
-  '3bc31f65ec441f121dde7664026121060dfe9a4e4fd71e4d93b879b9bc1d1a0c chrome/browser/chrome_content_browser_client_navigation_throttles.cc'
+  '3bc31f65ec441f121dde7664026121060dfe9a4e4fd71e4d93b879b9bc1d1a0c chrome/browser/chrome_content_browser_client_navigation_throttles.cc',
+  '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc'
 ])

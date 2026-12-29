@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- Request a 128-pixel PNG for new HarmonyOS web app shortcuts instead of stretching the 32-pixel fallback.
 - Include the Apps and App Settings pages on HarmonyOS with their native handlers and the installed-app navigation check.
 - Generate the accessibility feature header before compiling the OHOS input method and retain existing build progress.
 

@@ -427,7 +427,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "93e9ea8d2f810a56f54f6966c81e7ed6973a711e4031098af2cc8c4ff0ea2825  harden.mjs" | sha256sum -c -
+          echo "ccccf3f1d18dca1dc7bd2c8cc34e10a33e15a03e772982ab22b5450683ada4d6  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
