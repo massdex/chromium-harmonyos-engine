@@ -47,5 +47,6 @@ assert.deepEqual(check.trim().split('\n'),[
   'ec2c4e46cb63f8a775679ce2c0d25e64367855356f3bfbd64ed4d78931e3d68f chrome/browser/media/ohos/cdm/media_drm_storage_factory.cc',
   'a51ae4ee0226a25675622d40db7c7b93d1261f72872d25d47d8c091f9ca5298c chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc',
   '3d1e7c7a5b87baeda73a192d35b9e1ae7a308a8674b3c4305bea527ecc52fff7 chrome/browser/ui/ohos/execute_command_singleton.cc',
-  'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc'
+  'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc',
+  '2b80d4301fe577a62f775d0e1b0de9b19599ad4396ced8ee6308553dce8aef82 chrome/browser/BUILD.gn'
 ])

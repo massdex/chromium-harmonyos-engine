@@ -214,6 +214,11 @@ stage('chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc', '769
   ['gfx::Size(qr_size + qr_margin, qr_size + qr_margin)', 'gfx::Size(kQrCodeImageSize + kQrCodeMargin, kQrCodeImageSize + kQrCodeMargin)']
 ])
 
+// The shared desktop entry verifies the file before calling the OHOS adapter.
+stage('chrome/browser/BUILD.gn', 'ecca035c78c1eea7d24482419ad48026d558b6f97286763916d8f53c6ac2ffb6', [
+  ['      "platform_util_ohos.cc",', '      "platform_util.cc",\n      "platform_util_ohos.cc",']
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)
