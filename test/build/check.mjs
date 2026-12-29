@@ -30,7 +30,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '31b78d44b414e470399b8ea8bd24016b151a8dafd036c367a713d1f1e1c0f8a4 sandbox/policy/linux/bpf_renderer_policy_linux.cc',
   '411c971a0f70f77e911e85216f220fdb4b9bb3c8bb6f71e756b3c794839be8ee base/process/process_iterator.h',
   '26283907af5046a3f4396073bd9187f5d531618f461200a785d75e3cbfc64464 base/memory/available_memory_monitor.h',
-  '47209fb6c3d64173fc84d83b9d48adf8ff028cefc0367b8948e564e8b3f65408 net/cert/internal/trust_store_ohos.cc',
+  '9b69d30546fd091c6b05a83e1b69b0b03f26f7d3230caacdd2ae31bf099f0b31 net/cert/internal/trust_store_ohos.cc',
   '472cff60b6fdf2adc91adcd9dafde53adffc33111001343b1d27fb8f9f0b8668 services/preferences/tracked/pref_hash_filter.cc',
   'de4029af9949f0ba2aaff03cdc0a964c078dd998c974a4892bd4ae8a91995dc5 components/variations/proto/study.proto',
   '6d80d210385af593700d8ae02cbc2af8c0a83d899ad471f6c32061184b99e841 chrome/browser/resources/webui_toolbar/location_bar.ts',

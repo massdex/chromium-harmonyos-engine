@@ -103,9 +103,9 @@ stage('base/memory/available_memory_monitor.h', '8451b026e0735ef3693d52f7e1a18c1
 
 // Construct trust values at use time, retaining the port's certificate rules.
 stage('net/cert/internal/trust_store_ohos.cc', '853a8c0fc824d1e78bbc229cc6c42889aa42e43fdf0b071d3738cad182044f92', [
-  ['constexpr bssl::CertificateTrust kRootCertTrust =', 'bssl::CertificateTrust RootCertTrust() { return'],
+  ['constexpr bssl::CertificateTrust kRootCertTrust =', 'static bssl::CertificateTrust RootCertTrust() {\n  return'],
   ['.WithRequireLeafSelfSigned();\n\n// Applicatioin', '.WithRequireLeafSelfSigned();\n}\n\n// Applicatioin'],
-  ['constexpr bssl::CertificateTrust kUserTrust =', 'bssl::CertificateTrust UserTrust() { return'],
+  ['constexpr bssl::CertificateTrust kUserTrust =', 'static bssl::CertificateTrust UserTrust() {\n  return'],
   ['ForTrustedLeaf().WithRequireLeafSelfSigned();', 'ForTrustedLeaf().WithRequireLeafSelfSigned();\n}']
 ])
 const trust = 'net/cert/internal/trust_store_ohos.cc'
