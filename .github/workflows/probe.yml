@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-2bcc2cf1f45d0573c6e8958b49244c61ca00ad9f-{0}-52554999335-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-7ddc1cfbfde9a03f0562f9e3fdd7cce9ffef7716-{0}-52570582185-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -427,15 +427,16 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "b3ac1a6149f994d2cd22280a0a602ce6281c5e37612618c520a9b29e44d7e748  harden.mjs" | sha256sum -c -
+          echo "e8bc21917f2d33f9642740d8e9e49de98572ba96e4679f2e62834b6cb76644e3  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
-          if [[ $(sha256sum harden.mjs | cut -d' ' -f1) == b3ac1a6149f994d2cd22280a0a602ce6281c5e37612618c520a9b29e44d7e748 ]]; then
+          head -20 edits.sha256 > original-edits.sha256
+          if [[ $(sha256sum original-edits.sha256 | cut -d' ' -f1) == 84eccb7ac939440a82bb64a4a007815b854543b2e1aa36ffd9e4c231242a04de ]]; then
             (cd src && sha256sum --check ../edits.sha256)
             while read -r digest path; do
               touch -d @1798540482 -- "src/$path"
-            done < edits.sha256
+            done < original-edits.sha256
           fi
           # OHOS exposes RTLD_DI_LINKMAP without dlinfo. Use LiteRT's own
           # logging fallback. Pin the edit time after the previous compile.

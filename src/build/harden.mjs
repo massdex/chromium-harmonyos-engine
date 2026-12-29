@@ -196,6 +196,24 @@ stage('content/browser/BUILD.gn', '719cafa0c581bc25e9e84a0a9137eeabd5f8b1fea48af
 `, '']
 ])
 
+stage('chrome/browser/media/ohos/cdm/media_drm_storage_factory.cc', 'c4d7bceba3998136778277642da0aa22c0e35709116f16d3ded0a2f5481475b1', [
+  ['new cdm::MediaDrmStorageImpl(', 'base::MakeSelfDeleting<cdm::MediaDrmStorageImpl>(']
+])
+
+stage('chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc', 'ef932c5b8be61fc44e9b4dc81a92c8ba32664b42106cbca60c51289dc8f251b3', [
+  ['WindowOpenDisposition::CURRENT_TAB', 'WindowOpenDisposition::kCurrentTab'],
+  ['WindowOpenDisposition::NEW_FOREGROUND_TAB', 'WindowOpenDisposition::kNewForegroundTab']
+])
+
+stage('chrome/browser/ui/ohos/execute_command_singleton.cc', 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c', [
+  ['WindowOpenDisposition::NEW_WINDOW', 'WindowOpenDisposition::kNewWindow'],
+  ['WindowOpenDisposition::NEW_FOREGROUND_TAB', 'WindowOpenDisposition::kNewForegroundTab']
+])
+
+stage('chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc', '76931e4eb7b9433d76c857a7b2b7889564d088cd1af6cfb1d52535191f74352e', [
+  ['gfx::Size(qr_size + qr_margin, qr_size + qr_margin)', 'gfx::Size(kQrCodeImageSize + kQrCodeMargin, kQrCodeImageSize + kQrCodeMargin)']
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)
