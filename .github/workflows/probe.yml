@@ -246,6 +246,11 @@ jobs:
           grep -Fxq '        "use_alloc_token = false",' scripts/build_native.py
           python3 scripts/apply_port.py --check
           python3 scripts/apply_port.py
+          # New desktop settings search targets were added after the OHOS port.
+          for file in src/chrome/browser/ui/webui/settings/search/{,mojom/}BUILD.gn; do
+            grep -Fxq 'assert(is_win || is_mac || is_linux || is_chromeos)' "$file"
+            sed -i 's/^assert(is_win || is_mac || is_linux || is_chromeos)$/assert(is_win || is_mac || is_linux || is_chromeos || is_ohos)/' "$file"
+          done
           ln -s "$RUNNER_TEMP/reference" src/ohos_sdk
           python3 scripts/prepare_toolchain.py --native-sdk "$RUNNER_TEMP/reference/openharmony/native"
       - name: Generate reference Chrome graph without compiling
@@ -356,7 +361,7 @@ jobs:
           # Apply after normalization so Ninja invalidates every edited input.
           curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
             "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "686284ed04d7382a0db3c0c0d21d7897d60b23e8991549a1f2f8ecec3b20703b  harden.mjs" | sha256sum -c -
+          echo "c6c1b8f84848e48ba6b8745bff852aca32825de8301539f00bdb0babab71be74  harden.mjs" | sha256sum -c -
           (cd src && node ../harden.mjs)
           python3 scripts/build_native.py --stage chrome --generate-only --deveco "$PWD/studio"
           tools/ninja -C src/out/OHOS -t query chrome_main_web

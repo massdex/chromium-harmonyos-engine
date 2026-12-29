@@ -24,6 +24,7 @@ assert(process.argv[2], 'Supply the pinned Chromium source directory after apply
 const check = execFileSync(process.execPath,[resolve('src/build/harden.mjs'),'--check-native'],
   {cwd:process.argv[2],encoding:'utf8'})
 assert.deepEqual(check.trim().split('\n'),[
+  'c03f019c8d07ee650abb8e4a8ed9a1909149fc1aa5ec38138c5c9bb356801b67 content/renderer/renderer_main.cc',
   'b3467d1d3a08332665658b169b96173b2504dfb2f07ac4a8aaa29ab22d3b84ad build/config/ohos/config.gni',
   '62baad3bf8f8f1c6621fc181a92a618b3b892251cc730e38322230d82cb36b1f ohos/adapter/multiprocess/child_process_manager.cc',
   '31b78d44b414e470399b8ea8bd24016b151a8dafd036c367a713d1f1e1c0f8a4 sandbox/policy/linux/bpf_renderer_policy_linux.cc'
