@@ -1,0 +1,34 @@
+# Encrypted checkpoint storage
+
+Run the two Node entry points as commands. Neither exports JavaScript symbols.
+The runner uses checkpoint.mjs only through the pinned workflow. The operator uses
+vault.mjs from a clean reviewed checkout of the cache owner branch with Node 24,
+git, gh, dbxcli and Composio connected to the same private Dropbox. Use an existing
+dedicated folder and one operator per branch. Do not share its contents.
+
+    node src/build/vault.mjs sync OWNER/REPO /PRIVATE/FOLDER [EXACT_CACHE_KEY]
+    node src/build/vault.mjs restore OWNER/REPO /PRIVATE/FOLDER EXACT_CACHE_KEY
+
+Run sync after checkpoint saves and before cache expiration. It inventories the
+latest 100 branch entries. It exports each missing encrypted objects.gpg in 64 MiB
+parts, using sequential link requests and one spare link for the outer cache
+wrapper. A second runner downloads the numbered parts, verifies the full SHA-256,
+decrypts and checks the Ninja file index. It populates a missing cache under the
+original key. Restore also checks a live cache without replacing it. Only use a
+checkpoint with its original inputs or a reviewed compatible revision. The
+existing compile workflow still controls eligibility. Restore never launches a
+build. Keep OHOS_BUILD_CACHE_KEY available in the native secret store. Losing it
+makes the archives unusable.
+
+The controller polls every three seconds. Each transfer gets a unique OHOS_PARTS_
+secret with temporary links. On interruption inspect the run before retrying,
+remove any orphan transfer secret after the run and re-run sync. An interrupted
+upload occupies its own random folder. Never overwrite partial uploads. The
+manifest pins the provider revisions, run, branch, source key and ciphertext hash.
+A successful restore receipt records the verifying run. Keep the manifest and
+parts together. Transfer batches must fit the 48 KiB GitHub secret limit.
+Run node --test test/build/checkpoint.mjs test/build/vault.mjs before use.
+The part size follows the existing runtime delivery procedure. Dropbox controls
+link expiration. Content hashes follow Dropbox's [4 MiB blocks](https://www.dropbox.com/developers/reference/content-hash).
+The controller follows the [cache endpoint page limit](https://docs.github.com/rest/actions/cache#list-github-actions-caches-for-a-repository)
+and the [Actions secret size limit](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions#storing-large-secrets).
