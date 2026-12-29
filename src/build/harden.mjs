@@ -219,6 +219,17 @@ stage('chrome/browser/BUILD.gn', 'ecca035c78c1eea7d24482419ad48026d558b6f9728676
   ['      "platform_util_ohos.cc",', '      "platform_util.cc",\n      "platform_util_ohos.cc",']
 ])
 
+// The desktop controller returns nullptr on OHOS. Keep policy service
+// creation intact, attaching the observer only when its provider exists.
+stage('chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc', '0d1d9b4a8d7e1b57a43bf1bb9934ea7744a50fef7a399979b70613b22ba1001f', [
+  ['->GetDeviceTrustKeyManager();', `->GetDeviceTrustKeyManager();
+#if BUILDFLAG(IS_OHOS)
+    if (!key_manager) {
+      return service;
+    }
+#endif`]
+])
+
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)
   process.exit(0)
