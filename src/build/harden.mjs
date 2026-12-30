@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { patchAdapter } from './adapter.mjs'
+import { installLauncherSettings } from '../launcher/appearance.mjs'
 import { installShortcutEditor } from '../shortcuts/edit.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -360,6 +362,8 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
 ])
 
 installShortcutEditor(stage)
+patchAdapter(stage)
+installLauncherSettings(stage, readFileSync(new URL('../launcher/choices.ts', import.meta.url), 'utf8'))
 for (const file of ['shortcut_dialog.ts', 'shortcut_dialog.html.ts', 'shortcut_dialog.css']) {
   const target = 'chrome/browser/resources/app_home/' + file
   assert(!existsSync(target), target)

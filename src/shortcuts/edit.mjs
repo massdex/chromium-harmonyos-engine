@@ -293,52 +293,9 @@ function patchRequest(stage) {
   patchInstall(stage)
 }
 
-function patchAdapter(stage) {
-  stage('ohos/adapter/web_app/web_app_adapter.h', '3163ac7e5880f618f458c3323f0b866da4073e5c5f9cb7bfbbee96688f5320f0', [
-    ['#include <string>',
-     `#include <cstdint>
-#include <functional>
-#include <string>`],
-    ['  bool openAsWindow = true;',
-     `  bool openAsWindow = true;
-  std::string shortcutStyle = "";`],
-    ['  bool CreateDesktopShortcut(',
-     `  // Return a preview via the ArkUI picker without blocking the browser.
-  void GetShortcutPreview(const std::string& app_id,
-                          const std::string& icon,
-                          int request,
-                          uint32_t selection,
-                          std::function<void(std::string)> reply);
-
-  bool CreateDesktopShortcut(`]
-  ])
-  stage('ohos/adapter/web_app/web_app_adapter.cc', 'e4ad60f8af772befd07417995ec34da9f0c5e90b1fa54d2bbb84193e7ccbaa6d', [
-    ['bool WebAppAdapter::CreateDesktopShortcut(',
-     `void WebAppAdapter::GetShortcutPreview(
-    const std::string& app_id,
-    const std::string& icon,
-    int request,
-    uint32_t selection,
-    std::function<void(std::string)> reply) {
-  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.GetShortcutPreview");
-  if (!func) {
-    reply("");
-    return;
-  }
-  func->InvokeAsync<void>(app_id, icon, request, selection, reply);
-}
-
-bool WebAppAdapter::CreateDesktopShortcut(`],
-    ['  JSBIND_PROPERTY(openAsWindow);',
-     `  JSBIND_PROPERTY(openAsWindow);
-  JSBIND_PROPERTY(shortcutStyle);`]
-  ])
-}
-
 /** Add a profile-bound editor to Apps and carry its choice through OS integration. */
 export function installShortcutEditor(stage) {
   patchShortcutApi(stage)
   patchApps(stage)
   patchRequest(stage)
-  patchAdapter(stage)
 }

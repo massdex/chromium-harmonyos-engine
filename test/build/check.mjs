@@ -8,9 +8,13 @@ const source = readFileSync('src/build/harden.mjs', 'utf8')
 const mod = new SourceTextModule(source)
 const editor = new SourceTextModule(readFileSync('src/shortcuts/edit.mjs','utf8'))
 const install = new SourceTextModule(readFileSync('src/shortcuts/install.mjs','utf8'))
+const appearance = new SourceTextModule(readFileSync('src/launcher/appearance.mjs','utf8'))
+const adapter = new SourceTextModule(readFileSync('src/build/adapter.mjs','utf8'))
 await mod.link(async specifier => {
   if (specifier === '../shortcuts/edit.mjs') return editor
   if (specifier === './install.mjs') return install
+  if (specifier === '../launcher/appearance.mjs') return appearance
+  if (specifier === './adapter.mjs') return adapter
   const stub = {
     'node:assert/strict': 'export default null',
     'node:fs': 'export let readFileSync, writeFileSync, existsSync',
@@ -21,20 +25,26 @@ await mod.link(async specifier => {
 })
 assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
 assert.deepEqual(Object.getOwnPropertyNames(install.namespace), ['installHost','patchInstall'])
+assert.deepEqual(Object.keys(appearance.namespace), ['installLauncherSettings'])
+assert.deepEqual(Object.keys(adapter.namespace), ['patchAdapter'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
 const fallback = workflow.match(/format\('objects-[0-9a-f]{40}-\{0\}-(\d+)-\d+'/)
 assert(fallback, 'Missing pinned build fallback')
 assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+' '),
        'README must name the workflow fallback run')
-for (const file of ['build/harden.mjs','shortcuts/edit.mjs','shortcuts/install.mjs',
+for (const file of ['build/harden.mjs','build/adapter.mjs','launcher/appearance.mjs',
+                    'launcher/choices.ts','shortcuts/edit.mjs','shortcuts/install.mjs',
                     'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
                     'shortcuts/shortcut_dialog.css']) {
   const sum = createHash('sha256').update(readFileSync('src/'+file)).digest('hex')
   assert(workflow.includes(sum + '  changes/' + file),file)
 }
 assert(workflow.indexOf('node ../changes/build/harden.mjs') > workflow.indexOf('touch -d @'))
-console.log('# Native build entry\n\nRun harden.mjs once in a clean patched source tree. No public JavaScript exports.')
+const published = readFileSync('src/build/adapter.mjs','utf8').match(/\/\*\* (.+) \*\/\nexport function (\w+)/)
+assert(published)
+console.log('# Native build entry\n\nRun harden.mjs once in a clean patched source tree.\n')
+console.log('- '+published[2]+' — '+published[1])
 
 // Run the actual native edits in memory against a pristine, port-patched tree.
 import {execFileSync} from 'node:child_process'
@@ -89,8 +99,15 @@ assert.deepEqual(check.trim().split('\n'),[
   '3a9b6a44257dae8d82ecd31e96b71012b388865384eedf832879d96bb95d3dd8 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h',
   'fe9c278afa8a4efe9aaee8bdb4564e84e4a8a4ae62cb15a606ab6017a1ca8040 chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
   'cde735832530bd277e61f68fcc790d4d7cb6e0d58025df7c3eb18a9c78b29c09 chrome/browser/resources/app_home/app_list.ts',
-  'd062974e7c56d42ab52986b34453f856cda305d4296631bab4bf18ed56be0da7 ohos/adapter/web_app/web_app_adapter.h',
-  '10ad5ccce44e4a846dae7690f353dfaffd944930b31ae8428fdb311aa072606c ohos/adapter/web_app/web_app_adapter.cc',
+  '3f133d0a57f877b4c79f0995724ae7efcaeab2e692fd168213f4e8534be7162e ohos/adapter/web_app/web_app_adapter.h',
+  'a7c3320826b918bf14e51b92fd254573324609e7a3918a70a8cae3e53bd4811c ohos/adapter/web_app/web_app_adapter.cc',
+  '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',
+  'c374669f3eaa7db8d0732c01f17c55dc35d5e7b1f10d7f1c9991c8e52f50e112 chrome/browser/ui/webui/settings/appearance_handler.h',
+  'a4098f8a6d6bc1575f8250f082c29b37131c0e09371533b2dc1648b9f8598743 chrome/browser/ui/webui/settings/appearance_handler.cc',
+  'ea3e4a202f02b1fd6f4702878fa9cb852ad46b497b8adc827e3ec27f810df916 chrome/browser/resources/settings/appearance_page/appearance_browser_proxy.ts',
+  'ff567ab429e46e00403a33d8fe17cac5f3230f1d84096fdd875fbbae5240aea7 chrome/browser/resources/settings/appearance_page/appearance_page.ts',
+  '42ee123b1999231b9bfe5bd506b4cc4f6c40e6c2d0e471450d5d9703295a1ff4 chrome/browser/resources/settings/appearance_page/appearance_page.html.ts',
+  '63b82e06af7b887205ed2804391eee47d446c3af5406c0c530440775b777cee2 chrome/browser/resources/settings/appearance_page/appearance_page.css',
   '5b3808c001ea68d4c7ad80bc5c540bd44d659216db1830fd393990960af5a11d chrome/browser/resources/app_home/shortcut_dialog.ts',
   'db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
   '16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3 chrome/browser/resources/app_home/shortcut_dialog.css'
