@@ -66,4 +66,20 @@ assert.match(controls,/kMaximize,\s*views::FrameButton::kMinimize,\s*views::Fram
 assert(controls.includes('FrameButtonStyle::kMdButton'))
 assert(controls.includes('weak_factory_.GetWeakPtr()'))
 assert(files.get('web_app_adapter.cc').includes('"WebAppAdapter.UseAppControls"'))
+// Align the symbol inside its canvas, leaving the actual hit box alone.
+const line=files.get('chrome_minimize.icon')||''
+const coords=[...line.matchAll(/^(?:MOVE_TO|ARC_TO), [^\n]*?, (\d+),$/gm)]
+    .map(m=>Number(m[1]))
+assert.deepEqual(coords,[13,12,11,13],'minimize stroke centred on 12/24')
+const legacy=files.get('window_control_minimize_old.icon')||''
+const bars=[...legacy.matchAll(/CANVAS_DIMENSIONS, (\d+),\s*MOVE_TO, 1, ([\d.]+)f?,\s*R_H_LINE_TO, \d+,\s*R_V_LINE_TO, (\d+),/g)]
+assert.equal(bars.length,2)
+for(const [,size,y,h] of bars) assert.equal(Number(y)*2+Number(h),Number(size))
+const toolbar=files.get('web_app_toolbar_button_container.cc')||''
+assert.match(toolbar,/!BUILDFLAG\(IS_OHOS\) &&\s*base::FeatureList::IsEnabled\(features::kWebAppInstallDialog\)/)
+const title=files.get('browser_view.cc')||''
+assert.match(title,/class WebAppTitle : public views::Label/)
+assert(title.includes('GetWindowAppIcon()'))
+assert.match(title,/width\(\) >= kMinimumWidth && height\(\) >= kIconSize/)
+assert(title.includes('GetMirroredXForRect'))
 console.log('Generated Settings and OS adapter contract checks passed')

@@ -22,6 +22,9 @@ export function patchAdapter(stage) {
     };
   }
 
+  // Reuse the shortcut handler asynchronously on the browser UI thread.
+  void EditApp(const DesktopShortcut& shortcut, std::function<void(bool)> reply);
+
   void UseAppControls(int32_t widget, std::function<void(bool)> reply);
 
   void LauncherIcon(const std::string& name,
@@ -38,7 +41,17 @@ export function patchAdapter(stage) {
   ])
   stage('ohos/adapter/web_app/web_app_adapter.cc', 'e4ad60f8af772befd07417995ec34da9f0c5e90b1fa54d2bbb84193e7ccbaa6d', [
     ['bool WebAppAdapter::CreateDesktopShortcut(',
-     `void WebAppAdapter::UseAppControls(int32_t widget,
+     `void WebAppAdapter::EditApp(const DesktopShortcut& shortcut,
+                            std::function<void(bool)> reply) {
+  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.CreateDesktopShortcut");
+  if (!func) {
+    reply(false);
+    return;
+  }
+  func->InvokeAsync<void>(shortcut, reply);
+}
+
+void WebAppAdapter::UseAppControls(int32_t widget,
                                    std::function<void(bool)> reply) {
   auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.UseAppControls");
   if (!func) {

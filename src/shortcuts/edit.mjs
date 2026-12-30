@@ -1,4 +1,6 @@
 // Node 22+ in the pinned, ported Chromium tree. All changes go through harden.mjs.
+import {patchAppAppearance} from './appearance.mjs'
+import {patchApps} from './grid.mjs'
 import {installHost, patchInstall} from './install.mjs'
 
 function patchShortcutApi(stage) {
@@ -20,6 +22,11 @@ enum ShortcutPreview {
   kDiscard,
 };
 
+struct AppEdit {
+  string name;
+  bool replace_pin;
+};
+
 struct ShortcutStyle {
   uint8 background;
   uint32 colour;
@@ -32,7 +39,8 @@ struct ShortcutStyle {
 interface PageHandler {
   GetShortcutPreview(string app_id, ShortcutPreview request, uint32 selection)
       => (string preview);
-  CreateStyledShortcut(string app_id, ShortcutStyle style) => (bool scheduled);
+  CreateStyledShortcut(string app_id, ShortcutStyle style, AppEdit? edit)
+      => (bool scheduled);
   CancelInstallShortcut();`]
   ])
   stage('chrome/browser/ui/webui/app_home/app_home_page_handler.h', 'becea2cd2845bbbe0b89a7ef1ab55ab997b1948bc63dab0649c3aafc94526ab8', [
@@ -44,7 +52,11 @@ interface PageHandler {
                           GetShortcutPreviewCallback callback) override;
   void CreateStyledShortcut(const std::string& app_id,
                             app_home::mojom::ShortcutStylePtr style,
+                            app_home::mojom::AppEditPtr edit,
                             CreateStyledShortcutCallback callback) override;
+  void AppEdited(const std::string& app_id,
+                 CreateStyledShortcutCallback callback,
+                 bool saved);
   bool CanEditShortcut(const std::string& app_id) const;
   void CancelInstallShortcut() override;
   void CreateAppShortcut(`]
@@ -52,6 +64,7 @@ interface PageHandler {
   stage('chrome/browser/ui/webui/app_home/BUILD.gn', '30a24102423f5d3454ec467f21b3c85c3d7c592d4de133239ed1ffeb06842319', [
     ['    "//chrome/browser/resources/app_home:resources",',
      `    "//chrome/browser/resources/app_home:resources",
+    "//chrome/browser/ui/web_applications",
     "//ohos/adapter:adapter",
     "//ui/web_dialogs",`]
   ])
@@ -60,9 +73,11 @@ interface PageHandler {
      `#include <memory>
 
 #include "base/json/json_writer.h"
+#include "base/strings/string_util.h"
 #include "base/supports_user_data.h"
 #include "base/task/bind_post_task.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/browser/ui/web_applications/web_app_browser_controller.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/browser/web_applications/extensions/web_app_extension_shortcut.h"
 #include "chrome/browser/web_applications/os_integration/os_integration_sub_manager.h"
@@ -91,6 +106,48 @@ interface PageHandler {
          registrar.AppMatches(app_id, web_app::WebAppFilter::InstalledByUser()) &&
          !registrar.AppMatches(app_id, web_app::WebAppFilter::IsIsolatedApp() |
                                           web_app::WebAppFilter::IsIsolatedSubApp());
+}
+
+// Chrome derives the file location only from the installed identity. A local
+// display name is never a filename, part of the launch intent or a web origin.
+namespace {
+base::FilePath ShortcutTile(Profile* profile, const webapps::AppId& app_id) {
+  auto directory = web_app::GetOsIntegrationResourcesDirectoryForApp(
+      profile->GetPath(), app_id, GURL());
+  auto* provider = web_app::WebAppProvider::GetForWebApps(profile);
+  return web_app::internals::GetIconFilePath(
+      directory,
+      base::UTF8ToUTF16(provider->registrar_unsafe().GetAppShortName(app_id)));
+}
+
+bool ValidAppName(const std::string& name) {
+  const auto utf16 = base::UTF8ToUTF16(name);
+  if (utf16.size() > 255 || base::TrimWhitespace(utf16, base::TRIM_ALL).empty()) {
+    return false;
+  }
+  for (const auto c : utf16) {
+    if (c < 32 || (c >= 127 && c <= 159) || (c >= 0x2028 && c <= 0x202e) ||
+        (c >= 0x2066 && c <= 0x2069)) {
+      return false;
+    }
+  }
+  return true;
+}
+}  // namespace
+
+void web_app::internals::ReadLocalAppearance(
+    Profile* profile, const webapps::AppId& app_id,
+    base::OnceCallback<void(std::string)> reply) {
+  auto posted = base::BindPostTaskToCurrentDefault(std::move(reply));
+  if (!CanEditShortcut(profile, app_id)) {
+    std::move(posted).Run("");
+    return;
+  }
+  using ohos::adapter::WebAppAdapter;
+  WebAppAdapter::GetInstance().GetShortcutPreview(
+      app_id, ShortcutTile(profile, app_id).value(),
+      static_cast<int>(app_home::mojom::ShortcutPreview::kPinned), 0,
+      WebAppAdapter::ReplyOnce(std::move(posted)));
 }
 
 namespace webapps {`],
@@ -141,11 +198,7 @@ void AppHomePageHandler::GetShortcutPreview(
     std::move(callback).Run("");
     return;
   }
-  auto directory = web_app::GetOsIntegrationResourcesDirectoryForApp(
-      profile_->GetPath(), app_id, GURL());
-  auto icon = web_app::internals::GetIconFilePath(
-      directory, base::UTF8ToUTF16(
-                     web_app_provider_->registrar_unsafe().GetAppShortName(app_id)));
+  const auto icon = ShortcutTile(profile_, app_id);
   using ohos::adapter::WebAppAdapter;
   WebAppAdapter::GetInstance().GetShortcutPreview(
       app_id, icon.value(), static_cast<int>(request), selection,
@@ -156,6 +209,7 @@ void AppHomePageHandler::GetShortcutPreview(
 void AppHomePageHandler::CreateStyledShortcut(
     const std::string& app_id,
     app_home::mojom::ShortcutStylePtr style,
+    app_home::mojom::AppEditPtr edit,
     CreateStyledShortcutCallback callback) {
   if (!CanEditShortcut(app_id) ||
       !web_ui_->GetWebContents()->GetPrimaryMainFrame()
@@ -169,6 +223,30 @@ void AppHomePageHandler::CreateStyledShortcut(
   choice.Set("side", static_cast<int>(style->side));
   choice.Set("original", style->original);
   choice.Set("selection", static_cast<double>(style->selection));
+  if (edit) {
+    if (InstallShortcutDialog::For(web_ui_->GetWebContents()) ||
+        !ValidAppName(edit->name)) {
+      std::move(callback).Run(false);
+      return;
+    }
+    const auto& registrar = web_app_provider_->registrar_unsafe();
+    const auto original = registrar.GetAppShortName(app_id);
+    choice.Set("name", edit->name == original ? "" : edit->name);
+    choice.Set("replacePin", edit->replace_pin);
+    const bool window = registrar.AppMatches(
+        app_id, web_app::WebAppFilter::OpensInDedicatedWindow());
+    ohos::adapter::DesktopShortcut shortcut{
+        app_id, original, ShortcutTile(profile_, app_id).value(), "", window,
+        base::WriteJson(choice).value()};
+    using ohos::adapter::WebAppAdapter;
+    WebAppAdapter::GetInstance().EditApp(
+        shortcut, WebAppAdapter::ReplyOnce<bool>(
+                      base::BindPostTaskToCurrentDefault(base::BindOnce(
+                          &AppHomePageHandler::AppEdited,
+                          weak_ptr_factory_.GetWeakPtr(), app_id,
+                          std::move(callback)))));
+    return;
+  }
   auto selection = base::WriteJson(choice).value();
   if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
     std::move(callback).Run(true);
@@ -185,94 +263,26 @@ void AppHomePageHandler::CreateStyledShortcut(
       /*upgrade_to_fully_installed_if_installed=*/true);
 }
 
-void AppHomePageHandler::CreateAppShortcut(`]
-  ])
+void AppHomePageHandler::AppEdited(const std::string& app_id,
+                                    CreateStyledShortcutCallback callback,
+                                    bool saved) {
+  if (!saved || !CanEditShortcut(app_id)) {
+    std::move(callback).Run(false);
+    return;
+  }
+  // Refresh only windows in this profile. Never fabricate a manifest change.
+  ProfileBrowserCollection::GetForProfile(profile_)->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        auto* app = web_app::WebAppBrowserController::From(browser);
+        if (app && app->app_id() == app_id) {
+          app->ReloadLocalAppearance();
+        }
+        return true;
+      });
+  std::move(callback).Run(true);
 }
 
-function patchApps(stage) {
-  stage('chrome/browser/resources/app_home/app_item.ts', '4b782bcd53146f4b0cbdd95633a47bd116689ecc77c330635c4646def42f6eaf', [
-    ['import {CrLitElement} from',
-     `import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
-import {CrLitElement} from`],
-    ['import {UserDisplayMode} from',
-     `import {pinnedShortcut, showShortcutDialog} from './shortcut_dialog.js';
-import {UserDisplayMode} from`],
-    ['      appInfo: {type: Object},',
-     `      appInfo: {type: Object},
-      pinned_: {type: String},`],
-    ['  accessor appInfo: AppInfo = {',
-     `  private accessor pinned_ = '';
-  private pinnedId_ = '';
-  private revision_ = 0;
-
-  accessor appInfo: AppInfo = {
-    editOnOpen: false,
-    canEditShortcut: false,`],
-    ['  closeContextMenu() {',
-     `  override updated(changed: PropertyValues<this>) {
-    super.updated(changed);
-    if (changed.has('appInfo')) {
-      void this.refreshIcon_();
-    }
-  }
-
-  closeContextMenu() {`],
-    [`  protected onCreateShortcutItemClick_() {
-    if (this.appInfo.id) {
-      browserProxyFactory.getInstance().handler.createAppShortcut(
-          this.appInfo.id);
-      recordUserAction(AppHomeUserAction.CREATE_SHORTCUT);
-    }
-    this.closeContextMenu();
-  }
-
-`,
-     `  // Read only the approved, profile-local override. Ignore responses for an
-  // older app or from before a more recent pin.
-  private async refreshIcon_() {
-    const revision = ++this.revision_;
-    const app = this.appInfo;
-    const pinned = app.canEditShortcut ? await pinnedShortcut(app.id) : '';
-    if (this.isConnected && revision === this.revision_ && app === this.appInfo) {
-      this.pinnedId_ = app.id;
-      this.pinned_ = pinned;
-    }
-  }
-
-  protected onCreateShortcutItemClick_() {
-    const app = this.appInfo;
-    this.closeContextMenu();
-    if (!app.id) {
-      return;
-    }
-    recordUserAction(AppHomeUserAction.CREATE_SHORTCUT);
-    if (!app.canEditShortcut) {
-      browserProxyFactory.getInstance().handler.createAppShortcut(app.id);
-      return;
-    }
-    showShortcutDialog(app, () => {
-      if (this.isConnected && this.appInfo.id === app.id) {
-        void this.refreshIcon_();
-      }
-    });
-  }
-
-`],
-    ['    const url = new URL(this.appInfo.iconUrl);',
-     `    if (this.pinned_ && this.appInfo.canEditShortcut &&
-        this.pinnedId_ === this.appInfo.id) {
-      return this.pinned_;
-    }
-    const url = new URL(this.appInfo.iconUrl);`]
-  ])
-  stage('chrome/browser/resources/app_home/BUILD.gn', '74e6dd528f23ad897c7573e8173fe6edca222f0064d912bf9ef9f1577601d5b1', [
-    ['    "app_item.ts",',
-     `    "app_item.ts",
-    "shortcut_dialog.ts",
-    "shortcut_dialog.html.ts",`],
-    ['    "app_item.css",',
-     `    "app_item.css",
-    "shortcut_dialog.css",`]
+void AppHomePageHandler::CreateAppShortcut(`]
   ])
 }
 
@@ -292,9 +302,10 @@ function patchRequest(stage) {
   patchInstall(stage)
 }
 
-/** Add a profile-bound editor to Apps and carry its choice through OS integration. */
+/** Bind the shared editor to profile-local saves and explicit desktop pins. */
 export function installShortcutEditor(stage) {
   patchShortcutApi(stage)
   patchApps(stage)
   patchRequest(stage)
+  patchAppAppearance(stage)
 }

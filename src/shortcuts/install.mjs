@@ -138,6 +138,8 @@ export function patchInstall(stage) {
 GURL GetShortcutTilePreview(const gfx::ImageFamily& favicon);
 
 // Implemented by the Apps WebUI. The current profile owns the request.
+void ReadLocalAppearance(Profile* profile, const webapps::AppId& app_id,
+                         base::OnceCallback<void(std::string)> reply);
 bool CanEditShortcut(Profile* profile, const webapps::AppId& app_id);
 void ShowInstallShortcutDialog(
     Profile* profile,

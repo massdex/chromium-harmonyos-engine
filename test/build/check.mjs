@@ -7,6 +7,8 @@ import { SourceTextModule } from 'node:vm'
 const source = readFileSync('src/build/harden.mjs', 'utf8')
 const mod = new SourceTextModule(source)
 const editor = new SourceTextModule(readFileSync('src/shortcuts/edit.mjs','utf8'))
+const grid = new SourceTextModule(readFileSync('src/shortcuts/grid.mjs','utf8'))
+const appAppearance = new SourceTextModule(readFileSync('src/shortcuts/appearance.mjs','utf8'))
 const install = new SourceTextModule(readFileSync('src/shortcuts/install.mjs','utf8'))
 const appearance = new SourceTextModule(readFileSync('src/launcher/appearance.mjs','utf8'))
 const adapter = new SourceTextModule(readFileSync('src/build/adapter.mjs','utf8'))
@@ -14,6 +16,8 @@ const desktop = new SourceTextModule(readFileSync('src/build/window.mjs','utf8')
 await mod.link(async specifier => {
   if (specifier === './window.mjs') return desktop
   if (specifier === '../shortcuts/edit.mjs') return editor
+  if (specifier === './grid.mjs') return grid
+  if (specifier === './appearance.mjs') return appAppearance
   if (specifier === './install.mjs') return install
   if (specifier === '../launcher/appearance.mjs') return appearance
   if (specifier === './adapter.mjs') return adapter
@@ -26,6 +30,8 @@ await mod.link(async specifier => {
   return new SourceTextModule(stub)
 })
 assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
+assert.deepEqual(Object.keys(grid.namespace), ['patchApps'])
+assert.deepEqual(Object.keys(appAppearance.namespace), ['patchAppAppearance'])
 assert.deepEqual(Object.getOwnPropertyNames(install.namespace), ['installHost','patchInstall'])
 assert.deepEqual(Object.keys(appearance.namespace), ['installLauncherSettings'])
 assert.deepEqual(Object.keys(adapter.namespace), ['patchAdapter'])
@@ -39,6 +45,7 @@ assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+
 for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
                     'launcher/appearance.mjs',
                     'launcher/choices.ts','shortcuts/edit.mjs','shortcuts/install.mjs',
+                    'shortcuts/grid.mjs','shortcuts/appearance.mjs',
                     'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
                     'shortcuts/shortcut_dialog.css']) {
   const sum = createHash('sha256').update(readFileSync('src/'+file)).digest('hex')
@@ -85,6 +92,10 @@ assert.deepEqual(check.trim().split('\n'),[
   '9aaf9a0908cb5a06e44580ffa5fcf93a8dca74a6b53413d0b8f50cb2b6c7d303 chrome/browser/ui/ohos/execute_command_singleton.cc',
   '9af2b34d7a287e6bf843281b3ad6e40f369719207e5f7ba232b0e5eaab159fc8 chrome/browser/ui/views/frame/browser_frame_view_ohos.h',
   '91af33b002af37d2f68a20bf54e02474b5439cd45345e6242b98177629c0e125 chrome/browser/ui/views/frame/browser_frame_view_ohos.cc',
+  '142f7e7132cd42aff467c2d7bb260074fbc49846f0419fbe844579aa52835d6b ui/views/window/vector_icons/chrome_minimize.icon',
+  '2d2cdc24b7c4202e7e663ad2bb565c9b124d30d12f0c87cfc59498a9ced01b17 ui/views/window/vector_icons/window_control_minimize_old.icon',
+  '7733b61eb7a99e5c01386347190fd8af03f95b443540f5b7cd70afc6db8b46b5 chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc',
+  '034c94834a51bac6cefc9087bcac68e617e93bf52df2f820a1c9e74167305776 chrome/browser/ui/views/frame/browser_view.cc',
   'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc',
   'c4b32d5139f68a74cd83c97da518f6ec51c1c648ef7653c376dea424c37896c4 chrome/browser/BUILD.gn',
   'b3751695869042139915b500b18e5dafc3e4d09079709f0caf87be4b5783c643 chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc',
@@ -97,19 +108,22 @@ assert.deepEqual(check.trim().split('\n'),[
   '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc',
   'a58268179fce1ca40182830289f09b4fd702c7b9bcff6e0b0e5142c4dd02299a components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc',
   'f28d3201e5e833af5407734bc37ba6d7f6fdbb90240b791d3408a856361386c4 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
-  '7f820cb44e649191695836e23d8da54d791594c646d9184e47b0d10caf81536b chrome/browser/ui/webui/app_home/app_home.mojom',
-  'ba4dbe9abd7c70b3b0ee5241fa77eb29a27fdd3653ade64ea59adfbb2660649d chrome/browser/ui/webui/app_home/app_home_page_handler.h',
-  'c8e78423e7aa51638aa8077ab2b2586e1a0080a63f5a3fe8cbde015a4f3f1f51 chrome/browser/ui/webui/app_home/BUILD.gn',
-  'f0512602d626e6179d3f360694c83bf2a1979b02085c2e0e19859bccd60ed9b6 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
-  '2cd28e6eaa35afcac7c6b49770f149f20a4eedec09f0085b0eeeafebcb8e4415 chrome/browser/resources/app_home/app_item.ts',
+  '98e5c0dc0f1c50cd7dd1766a148de64ae9ced4c0f46201bbda5c8d2b5e8d7fff chrome/browser/ui/webui/app_home/app_home.mojom',
+  '26900e2e4f1b79215ee5f48cbb5bd8ed60253d2ac4609aae222f6d32912190eb chrome/browser/ui/webui/app_home/app_home_page_handler.h',
+  '23d0cf7d6b7399a88598a2ee0786200da1316947896c935214fa073185623a2a chrome/browser/ui/webui/app_home/BUILD.gn',
+  '226562435d550f49ffe947b8319fdc7c8109ec9d490ec5558de65571f13a2388 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
+  '23a5bb719c205bd4103a49037ad8152f0ef98933ceb8accfa9e7e88bd7bde95b chrome/browser/resources/app_home/app_item.html.ts',
+  'c78e2b1614595355d2f134da9fcf48f9713e8bd5663b4843ab1e9958e7814208 chrome/browser/resources/app_home/app_item.ts',
   '835a3f5715327759181d45b530953964822a86a79c8243a02650d9cc4362299a chrome/browser/resources/app_home/BUILD.gn',
   '1f96c5eec751fba77f048600175eac0898e270567df602896870b4d7221ee4bc chrome/browser/web_applications/os_integration/os_integration_sub_manager.h',
   '5714d74d2b379ce6960a84471ee571d96808b6456fa9049b09aa82186959907e chrome/browser/web_applications/os_integration/web_app_shortcut.h',
-  'd40a672076fbc84ea3bd050ffd29ab33127bda08dc3299b2364339770fd7e86a chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h',
+  'b0e68c5f74b4826340fa9ee7a41c2262af9cf7dd703775cb8eae6f7d43f2b1ae chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h',
   '0421837f6de169978e7aba94b24449affad29fe85648b48403347c16f9bba457 chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
   'cde735832530bd277e61f68fcc790d4d7cb6e0d58025df7c3eb18a9c78b29c09 chrome/browser/resources/app_home/app_list.ts',
-  '8ec1442726a14e080e96fc573f134a5f0a619adf9c1d1fa3ba847aae7cec8b5d ohos/adapter/web_app/web_app_adapter.h',
-  '78e449bc3a9870a6dc46b890de53981774ee41fe5e61fbbc57358c0c20c8114f ohos/adapter/web_app/web_app_adapter.cc',
+  'ba670e5d7560bc6d354960430bd8c0f39b9ce24c75b8d562e8712e22e4d3d757 chrome/browser/ui/web_applications/web_app_browser_controller.h',
+  '40257a53c5e02007b57a7ec62871c395feff07895469aca891f90230218ca827 chrome/browser/ui/web_applications/web_app_browser_controller.cc',
+  '512dae1b2fa0e3104d81246618d5f6a2908242e9269ed485c46584d72f368dc2 ohos/adapter/web_app/web_app_adapter.h',
+  '84952256b46e9877cea4a1ec74973e4e0a4464f6518ec64c4df0452082d24eb0 ohos/adapter/web_app/web_app_adapter.cc',
   '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',
   'c374669f3eaa7db8d0732c01f17c55dc35d5e7b1f10d7f1c9991c8e52f50e112 chrome/browser/ui/webui/settings/appearance_handler.h',
   'd3afd102bd05ae19e60662ebbc8bad297c113675aeeed94e25e0f20da6f64813 chrome/browser/ui/webui/settings/appearance_handler.cc',
@@ -117,7 +131,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '449cdf98a84d002ab36be04d0477e306d3cadb3e867fef25fbd2130a1ca5c7b2 chrome/browser/resources/settings/appearance_page/appearance_page.ts',
   'dd262f989c4573aad2cf6eee1ad900a0e7ccee667dd92d7ae5eed8f0f65071ab chrome/browser/resources/settings/appearance_page/appearance_page.html.ts',
   '2ca6f8ff23c6425d5fbdf16e73a1f026e88c8bb519fcde9ba439b0bf4596eab0 chrome/browser/resources/settings/appearance_page/appearance_page.css',
-  '802144f402d9c54ffbb192515a8f11316d19fffd7750e4fa54c000fc8f1a8459 chrome/browser/resources/app_home/shortcut_dialog.ts',
-  'ebd676ba255f291470e2c8977d8d0fe4c15732dfd2a419545d6a01934155654c chrome/browser/resources/app_home/shortcut_dialog.html.ts',
-  '8a2895e52de4e7ff34d6befb0d010ea62e7f6c3af126a194617dece0f281ec68 chrome/browser/resources/app_home/shortcut_dialog.css'
+  'aecb4c2651da4efa7344a2740d002291a30207e791706bc5712ed2ad8b5a64b7 chrome/browser/resources/app_home/shortcut_dialog.ts',
+  '8d7db5f425375bd029f572eed0048ba3da28c62661b2cc29781f4bce30ac443c chrome/browser/resources/app_home/shortcut_dialog.html.ts',
+  '95cf94279c6a7697ac155c93298d11a50bcc0b3cfb9639b8140534f66733603b chrome/browser/resources/app_home/shortcut_dialog.css'
 ])

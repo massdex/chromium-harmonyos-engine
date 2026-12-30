@@ -11,7 +11,16 @@ import {browserProxyFactory, ShortcutPreview} from './app_home.mojom-webui.js';
 import {getCss} from './shortcut_dialog.css.js';
 import {getHtml} from './shortcut_dialog.html.js';
 
+/** Use the same action label on the Apps menu and dialog. */
+export const editLabel = 'Edit';
 const text = {
+  name: 'App name',
+  save: 'Save',
+  replace: 'Update desktop shortcut',
+  replaceNote: 'HarmonyOS will ask to remove the old shortcut and add its replacement. The app stays installed.',
+  editNote: 'Saves in this Chromium profile. Your website and sign-in stay the same.',
+  badName: 'Enter an app name of up to 255 characters.',
+  saveError: 'Could not save changes. Try again.',
   title: 'Create shortcut',
   choose: 'Choose image',
   reset: 'Reset',
@@ -38,6 +47,8 @@ interface Picture {
 }
 
 interface Draft {
+  name?: string;
+  canReplace?: boolean;
   site: Picture;
   native: string;
   picture: Picture;
@@ -48,15 +59,22 @@ function png(src: string): string {
   return /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(src) ? src : '';
 }
 
-/** Return the icon already accepted by StoreKit in this profile. */
-export async function pinnedShortcut(id: string): Promise<string> {
+/** Read this profile's saved app label and optional rendered icon. */
+export async function pinnedShortcut(id: string):
+    Promise<{name: string, icon: string}|undefined> {
   try {
     const {preview} =
         await handler().getShortcutPreview(id, ShortcutPreview.kPinned, 0);
-    return png(preview);
+    if (preview) {
+      const saved: {name: string, icon: string} = JSON.parse(preview);
+      if (typeof saved.name === 'string' && typeof saved.icon === 'string') {
+        return {name: saved.name, icon: png(saved.icon)};
+      }
+    }
   } catch {
-    return '';
+    // Keep Chromium's original app identity if the local record is unavailable.
   }
+  return undefined;
 }
 
 function original(): ShortcutStyle {
@@ -69,9 +87,10 @@ function hex(input: string): string {
 }
 
 /** Open a top-level Chromium modal so its clicks cannot launch the app tile. */
-export function showShortcutDialog(app: AppInfo, refresh?: () => void) {
+export function showShortcutDialog(
+    app: AppInfo, refresh?: () => void, editing = false) {
   const dialog = document.createElement('app-shortcut-dialog');
-  void dialog.edit(app, refresh);
+  void dialog.edit(app, editing, refresh);
 }
 
 /** Dialog for one locally installed PWA. */
@@ -89,6 +108,9 @@ export class ShortcutDialogElement extends CrLitElement {
   }
 
   private app!: AppInfo;
+  private editing = false;
+  private label = '';
+  private replacePin = false;
   private draft?: Draft;
   private photo?: Picture;
   private choice = original();
@@ -102,8 +124,10 @@ export class ShortcutDialogElement extends CrLitElement {
     return this.shadowRoot.querySelector<CrDialogElement>('cr-dialog')!;
   }
 
-  async edit(app: AppInfo, refresh?: () => void) {
+  async edit(app: AppInfo, editing: boolean, refresh?: () => void) {
     this.app = app;
+    this.editing = editing && !app.editOnOpen;
+    this.label = app.name;
     this.refresh = refresh;
     document.body.appendChild(this);
     await this.updateComplete;
@@ -114,6 +138,7 @@ export class ShortcutDialogElement extends CrLitElement {
       const {preview} = await handler().getShortcutPreview(
           app.id, ShortcutPreview.kEdit, 0);
       const draft: Draft = JSON.parse(preview);
+      this.label = draft.name || app.name;
       this.choice = {...draft.style};
       this.rgb = '#' + this.choice.colour.toString(16).padStart(6, '0').toUpperCase();
       this.photo = draft.picture;
@@ -178,6 +203,7 @@ export class ShortcutDialogElement extends CrLitElement {
   onResetClick() {
     this.discard_();
     this.choice = original();
+    this.label = this.app.name;
     this.rgb = colours[0]!;
     this.photo = undefined;
     this.error = '';
@@ -193,8 +219,25 @@ export class ShortcutDialogElement extends CrLitElement {
     this.requestUpdate();
   }
 
+  onNameInput(event: Event) {
+    this.label = (event.target as HTMLInputElement).value;
+    this.error = '';
+    this.requestUpdate();
+  }
+
+  onReplaceChange(event: Event) {
+    this.replacePin = (event.target as HTMLInputElement).checked;
+    this.requestUpdate();
+  }
+
+  private validName_(): boolean {
+    return !this.editing || (!!this.label.trim() && this.label.length <= 255 &&
+        !Array.from(this.label).some(c => c.charCodeAt(0) < 32) &&
+        !/[\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(this.label));
+  }
+
   async onCreateClick() {
-    if (!this.draft || this.reading || this.submitted ||
+    if (!this.draft || this.reading || this.submitted || !this.validName_() ||
         (this.choice.background === 2 && !hex(this.rgb))) {
       return;
     }
@@ -202,7 +245,10 @@ export class ShortcutDialogElement extends CrLitElement {
     try {
       this.requestUpdate();
       const {scheduled} = await handler().createStyledShortcut(
-          this.app.id, this.choice);
+          this.app.id, this.choice, this.editing ? {
+            name: this.label.trim(),
+            replacePin: !!this.draft.canReplace && this.replacePin,
+          } : null);
       if (!scheduled) {
         throw new Error(text.pinError);
       }
@@ -211,7 +257,7 @@ export class ShortcutDialogElement extends CrLitElement {
     } catch {
       this.submitted = false;
       if (this.isConnected) {
-        this.error = text.pinError;
+        this.error = this.editing ? text.saveError : text.pinError;
         this.requestUpdate();
       }
     }
@@ -260,13 +306,19 @@ export class ShortcutDialogElement extends CrLitElement {
     const background = hex(fill || '') || 'transparent';
     const badColour = s.background === 2 && !chosen;
     const opaque = s.background === 1 && picture?.automatic === 'transparent';
-    const notice = this.error ||
-        (badColour ? text.invalid : opaque ? text.opaque : '');
+    const invalid = !this.validName_() ? text.badName : badColour ? text.invalid : '';
+    const notice = this.error || invalid || (opaque ? text.opaque : '');
     const busy = this.reading || this.submitted || !this.draft;
     return {
-      text, colours, tile, src, background, notice, chosen, badColour, busy,
-      install,
-      name: this.app.name,
+      text, colours, tile, src, background, notice, chosen, busy, install,
+      invalid: !!invalid,
+      editing: this.editing,
+      title: this.editing ? editLabel : text.title,
+      button: this.editing ? text.save : text.create,
+      name: this.label,
+      origin: this.editing && this.app.startUrl ? new URL(this.app.startUrl).origin : '',
+      canReplace: this.editing && !!this.draft?.canReplace,
+      replacePin: this.replacePin,
       mode: s.background,
       side: s.side,
       rgb: this.rgb,

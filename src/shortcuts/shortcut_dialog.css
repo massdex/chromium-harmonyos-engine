@@ -110,6 +110,32 @@ input[type=text] {
   width: 96px;
 }
 
+.edit-name {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.edit-name input {
+  width: 100%;
+}
+
+.edit-name input:focus-visible {
+  outline: 2px solid var(--cr-focus-outline-color);
+}
+
+.origin {
+  color: var(--cr-secondary-text-color);
+  overflow-wrap: anywhere;
+}
+
+.update-pin {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
 .swatch {
   border: 1px solid rgba(var(--cr-hairline-rgb), .2);
   border-radius: 50%;

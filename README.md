@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52740257721 only when changes to compiler inputs occur after timestamp normalization. This checkpoint includes the shared browser shortcut editor and launcher settings. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52745368152 only when changes to compiler inputs occur after timestamp normalization. This checkpoint includes the shared browser shortcut editor and launcher settings. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -59,7 +59,7 @@ On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony 
 
 ## Desktop windows
 
-The browser uses its own caption buttons in the existing desktop web app toolbar once HarmonyOS confirms the native buttons are hidden for that window. Other windows and failed requests retain system controls. The dock opens a normal window or asks Chromium to open a blank incognito window, subject to the profile’s incognito policy.
+The browser uses its own caption buttons in the existing desktop web app toolbar once HarmonyOS confirms the native buttons are hidden for that window. Other windows and failed requests retain system controls. The compact title places a 16 DIP app icon after navigation and before the title. It yields space for text in narrow windows. The minimize line sits at the centre of the icon. The three-dot menu retains Uninstall on every launch. The dock opens a normal window or asks Chromium to open a blank incognito window, subject to the profile’s incognito policy.
 
 ## Browser icon
 
@@ -73,9 +73,11 @@ node test/shortcuts/index.mjs launcher | diff -u docs/launcher.md -
 
 ## Web app shortcut editor
 
-In a matching HarmonyOS shell, right-click a locally installed web app on `chrome://apps` and use **Create shortcut**. Choose an image, background and size in the Chromium dialog or keep the automatic icon. HarmonyOS still asks for the desktop pin. The Apps page reads the saved image for the same app and profile after pinning. Site metadata, tab favicons, managed and isolated apps, and extensions keep their existing behavior.
+Right-click a locally installed web app in `chrome://apps` and choose **Edit**. The single Chromium dialog lets you change the name, picture, background and size. Save updates the tile and the title of open app windows in this profile. Reset selects the site's defaults. The site, permissions, account, normal favicons and manifest are unchanged. Managed and isolated apps and extensions retain their standard menus.
 
-The app page can request a preview or an image picker. Only the browser resolves an installed app to a profile path. The renderer supplies numeric style values and a temporary selection number. It cannot supply a path or image file to the pin request. The shell owns the image and validates the request. Package with the matching shell that implements the preview and style contract.
+**Create shortcut** still asks HarmonyOS to pin the app. When this profile owns an existing shortcut, **Update desktop shortcut** requests its removal and replacement after a successful local save. The option is off by default. Cancelling removal leaves the old shortcut. If adding its replacement fails, use **Create shortcut** again. The app stays installed.
+
+The app page can request a preview or an image picker. Only the browser resolves an installed app to a profile path. The renderer supplies a display name for an edit, style values, a temporary selection number and an explicit choice about replacing a shortcut. The installed identity determines the file location, independent of the label. It cannot supply a path or image file to the pin request. The shell owns the image and validates the request. Package with the matching shell that implements the preview and style contract.
 
 The Apps grid and an interactive installation from a page share a single Chromium Lit dialog. The browser binds an install window to one app and profile. It returns the selection to the waiting shortcut request, so it never schedules a second request under the same app lock. The editor fills the install window. The automatic preview uses the same tile renderer as the desktop pin, even before a file exists. Closing the editor leaves the app installed. HarmonyOS exposes a desktop pin here. The PWA is also available in Chromium Apps. Background sync and managed installations do not open the editor. The engine build runs Chromium's type-aware ESLint and CSS checks on the Apps page. The host tests exercise the shared element and the page that launches it.
 

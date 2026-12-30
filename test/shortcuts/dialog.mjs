@@ -14,6 +14,7 @@ const picture={src:'data:image/png;base64,QUJD',automatic:'transparent'}
 const style={side:112,colour:0xfedcba,background:1,original:false,selection:0}
 const draft={native:'',style,site:picture,picture}
 const discarded=[]
+let request
 let submitted, count=0, active, pinned='', imported='', permitted=true
 
 const requests={kPinned:0,kEdit:1,kChoose:2,kDiscard:3}
@@ -25,7 +26,8 @@ const handler={
     if(request===requests.kDiscard) discarded.push(selection)
     return {preview:[pinned,JSON.stringify(draft),imported,''][request]}
   },
-  async createStyledShortcut(id,choice) {
+  async createStyledShortcut(id,choice,edit) {
+    request=JSON.parse(JSON.stringify(edit))
     assert.equal(id,app.id)
     submitted=JSON.parse(JSON.stringify(choice))
     return {scheduled:permitted}
@@ -37,6 +39,7 @@ class Element {
   shadowRoot={querySelector(selector){assert.equal(selector,'cr-dialog');return dialog}}
   isConnected=false
   requestUpdate(){}
+  updated(){}
   disconnectedCallback(){}
   addEventListener(){}
   remove(){this.isConnected=false;this.disconnectedCallback()}
@@ -55,7 +58,7 @@ function component(file,source=readFileSync('src/shortcuts/'+file,'utf8')) {
   assert.equal(diagnostics.length,0)
   const exports={}
   runInNewContext(outputText,{
-    exports,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
+    exports,URL,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
     customElements:{define:(name,ctor)=>elements.set(name,ctor)},
     document:{
       querySelector:()=>null,removeEventListener:()=>{},
@@ -76,8 +79,8 @@ function actions() {
   return t.values.filter((v,i)=>typeof v==='function' && t.parts[i].endsWith('@click="'))
 }
 
-async function show() {
-  exports.showShortcutDialog(app,()=>count++)
+async function show(edit=false) {
+  exports.showShortcutDialog(app,()=>count++,edit)
   await new Promise(resolve=>setImmediate(resolve))
   assert(active instanceof elements.get('app-shortcut-dialog'))
   const [choose,reset,cancel,create]=actions()
@@ -86,13 +89,15 @@ async function show() {
 
 for(const src of ['','file:///private/icon.png','javascript:alert(1)','data:text/html;base64,SGk=']){
   pinned=src
-  assert.equal(await exports.pinnedShortcut(app.id),'')
+  assert.equal(await exports.pinnedShortcut(app.id),undefined)
 }
-pinned=picture.src
-assert.equal(await exports.pinnedShortcut(app.id),picture.src)
+pinned=JSON.stringify({name:'Inbox',icon:picture.src})
+assert.equal((await exports.pinnedShortcut(app.id)).icon,picture.src)
+assert.equal((await exports.pinnedShortcut(app.id)).name,'Inbox')
 let controls=await show()
 await controls.create.call(active)
 assert.deepEqual(submitted,style)
+assert.equal(request,null)
 assert.equal(count,1)
 controls=await show()
 imported=JSON.stringify({selection:7,picture})
@@ -153,6 +158,34 @@ assert.equal(discarded.at(-1),19)
 assert.equal(count,4)
 console.log('Apps dialog restores, imports, cancels, resets, rejects stale requests and refreshes the pinned artwork')
 
+// Edit keeps the app installed and never replaces a desktop pin by default.
+{
+  draft.name='Old inbox'
+  draft.canReplace=true
+  const edit=await show(true)
+  assert.equal(active.view().name,'Old inbox')
+  const type=events(active.render(),'input')[0]
+  const save=value=>{type.call(active,{target:{value}});return edit.create.call(active)}
+  const prior=count
+  for(const invalid of ['  ','x'.repeat(256),'a\nname','x\u202Eapp']){
+    await save(invalid)
+    assert.equal(count,prior)
+    assert(active.isConnected)
+  }
+  await save('  收件箱 📬  ')
+  assert.deepEqual(request,{name:'收件箱 📬',replacePin:false})
+  assert.equal(count,prior+1)
+  const next=await show(true)
+  assert.equal(active.view().replacePin,false)
+  events(active.render(),'change').at(-1).call(active,{target:{checked:true}})
+  await next.reset.call(active)
+  assert.equal(active.view().name,app.name)
+  await next.create.call(active)
+  assert.deepEqual(request,{name:app.name,replacePin:true})
+  delete draft.name
+  delete draft.canReplace
+}
+
 // Load the real Apps entry point from the pinned tree. The install window
 // must open exactly the same element without activating an ordinary grid.
 const file='chrome/browser/resources/app_home/app_list.ts'
@@ -164,8 +197,63 @@ for (const module of ['./app_item.js','./app_home_empty_page.js','./app_home_uti
     '//resources/cr_elements/cr_action_menu/cr_action_menu.js',
     '//resources/cr_elements/cr_checkbox/cr_checkbox.js','chrome://resources/js/assert.js',
     './app_list.css.js','./app_list.html.js'])mocks[module]={}
-mocks['//resources/lit/v3_0/lit.rollup.js']={CrLitElement:Element}
 mocks['./shortcut_dialog.js']=exports
+// Execute the installed grid component with the generated Chromium template.
+const gridFiles=new Map()
+installShortcutEditor((path,hash,changes)=>{
+  if (!path.includes('/app_home/app_item.')) return
+  let source=readFileSync(process.argv[2]+'/'+path,'utf8')
+  for(const [from,to] of changes) source=source.replace(from,()=>to)
+  gridFiles.set(path.split('/').pop(),source)
+})
+Object.assign(mocks['./app_home.mojom-webui.js'],{
+  AppType:{kWebApp:0,kDeprecatedChromeApp:2,kIsolatedWebApp:1},
+  RunOnOsLoginMode:{kWindowed:1}
+})
+mocks['./user_display_mode.mojom-webui.js']={}
+mocks['//resources/lit/v3_0/lit.rollup.js']=mocks['chrome://resources/lit/v3_0/lit.rollup.js']
+mocks['./app_item.css.js']={getCss:()=>[]}
+mocks['./app_item.html.js']=component('app_item.html.ts',gridFiles.get('app_item.html.ts'))
+mocks['./app_home_utils.js']={recordUserAction(){},AppHomeUserAction:{CREATE_SHORTCUT:1}}
+const {AppItemElement}=component('app_item.ts',gridFiles.get('app_item.ts'))
+const item=new AppItemElement()
+item.$={menu:{open:false}}
+item.isConnected=true
+item.appInfo={...app,canEditShortcut:true,isLocallyInstalled:true,
+  startUrl:'https://mail.example/path?do-not-display',appType:0}
+const repaint=async()=>{
+  item.updated(new Map([['appInfo',true]]))
+  await new Promise(resolve=>setImmediate(resolve))
+}
+pinned=JSON.stringify({name:'My inbox',icon:picture.src})
+await repaint()
+assert.equal(item.ariaLabel,'My inbox')
+const tile=item.render()
+assert.equal(tile.values.filter(v=>v==='My inbox').length,3)
+assert(tile.values.includes(picture.src))
+const editIndex=tile.parts.findIndex(chunk=>chunk.includes('id="editApp"'))
+assert(editIndex>=0)
+assert.equal(tile.values[editIndex+1],false)
+assert.equal(tile.values[editIndex+2],'Edit')
+tile.values[editIndex].call(item)
+await new Promise(resolve=>setImmediate(resolve))
+assert.equal(active.view().button,'Save')
+assert.equal(active.view().origin,'https://mail.example')
+assert(!active.view().canReplace)
+active.onCancelClick()
+item.onCreateShortcutItemClick_()
+await new Promise(resolve=>setImmediate(resolve))
+assert.equal(active.view().button,'Create')
+assert(!active.view().editing)
+active.onCancelClick()
+item.appInfo={...item.appInfo,canEditShortcut:false}
+await repaint()
+assert(item.render().values[editIndex+1])
+assert(!item.render().values.includes('My inbox'))
+assert(!item.render().values.includes(picture.src))
+console.log('Apps grid, accessible label, original origin, Edit, Create shortcut and restricted tiles OK')
+
+
 const {AppListElement}=component(file,listSource)
 let listing=[app],cancelled=0
 async function loadApps() {

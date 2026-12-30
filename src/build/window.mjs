@@ -134,8 +134,116 @@ function patchFrame(stage) {
   ])
 }
 
-/** Route private dock launches and fit PWA controls into the existing toolbar. */
+// Keep the glyph, its hit target and the other three controls independent.
+// These inputs are the rounded and legacy vector sets of the OHOS build.
+function patchSymbols(stage) {
+  const icons = 'ui/views/window/vector_icons/'
+  stage(icons+'chrome_minimize.icon', '91caff2e432ed951a55e4293dd6c32574921c537fbd3dc8366beab5354edb440', [
+    ['MOVE_TO, 5, 20,', 'MOVE_TO, 5, 13,'],
+    ['1, 4, 19,', '1, 4, 12,'],
+    ['1, 5, 18,', '1, 5, 11,'],
+    ['1, 19, 20,', '1, 19, 13,']
+  ])
+  stage(icons+'window_control_minimize_old.icon', 'ca147319d12dca6a1e41de72e9fc23602d05edb3fc7826a1864aff6cc6c3366d', [
+    ['MOVE_TO, 1, 20,', 'MOVE_TO, 1, 10.5f,'],
+    ['MOVE_TO, 1, 9,', 'MOVE_TO, 1, 5,']
+  ])
+  stage('chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc', '90fa928315b1393a135ad50d2dccb4431d00b808273e42e62160e682bf302faf', [
+    ['  if (base::FeatureList::IsEnabled(features::kWebAppInstallDialog) &&',
+     '  if (!BUILDFLAG(IS_OHOS) &&\n      base::FeatureList::IsEnabled(features::kWebAppInstallDialog) &&']
+  ])
+}
+
+const title = `// Keep a single label in Chromium's title slot. It already handles elision,
+// accessibility, dragging, overlay mode and navigation-button exclusions.
+class WebAppTitle : public views::Label {
+  METADATA_HEADER(WebAppTitle, views::Label)
+
+ public:
+  explicit WebAppTitle(BrowserView& browser)
+      : views::Label(browser.GetWindowTitle()), browser_(browser) {}
+
+  gfx::Insets GetInsets() const override {
+    gfx::Insets padding = views::Label::GetInsets();
+    if (FitsIcon()) {
+      constexpr int space = kIconSize + kGap;
+      padding += GetMirrored() ? gfx::Insets::TLBR(0, 0, 0, space)
+                               : gfx::Insets::TLBR(0, space, 0, 0);
+    }
+    return padding;
+  }
+
+ protected:
+  void OnPaint(gfx::Canvas* canvas) override {
+    views::Label::OnPaint(canvas);
+    if (!FitsIcon()) {
+      return;
+    }
+    auto model = browser_->GetWindowAppIcon();
+    if (model.IsEmpty()) {
+      return;
+    }
+    const auto icon = model.Rasterize(GetColorProvider());
+    if (!icon.isNull()) {
+      gfx::Rect dest(0, (height() - kIconSize) / 2, kIconSize, kIconSize);
+      canvas->DrawImageInt(icon, 0, 0, icon.width(), icon.height(),
+                           GetMirroredXForRect(dest), dest.y(), kIconSize,
+                           kIconSize, /*filter=*/true);
+    }
+  }
+
+ private:
+  static constexpr int kIconSize = 16;
+  static constexpr int kGap = 6;
+  static constexpr int kMinimumWidth = kIconSize + kGap + kIconSize;
+
+  bool FitsIcon() const {
+    return width() >= kMinimumWidth && height() >= kIconSize;
+  }
+
+  const raw_ref<BrowserView> browser_;
+};
+
+BEGIN_METADATA(WebAppTitle)
+END_METADATA
+
+bool UseWebAppTitle(const BrowserView& view) {
+  return view.GetIsWebAppType() && !view.GetSupportsTabStrip() &&
+         !view.AppUsesUnframedMode() && view.ShouldShowWindowTitle() &&
+         ohos::adapter::ContextAdapter::GetInstance().IsPcMode();
+}
+
+`
+
+function patchTitle(stage) {
+  stage('chrome/browser/ui/views/frame/browser_view.cc', '1aecc320353bdd224503ff29e7d731900c49db279844bc079ce331adadb619fa', [
+    ['#include "ohos/adapter/window/app_window_adapter.h"', `#include "ohos/adapter/context/context_adapter.h"
+#include "ohos/adapter/window/app_window_adapter.h"`],
+    ['#include "ui/gfx/canvas.h"', `#include "ui/gfx/canvas.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/views/controls/label.h"`],
+    ['// The visible height of the shadow above the tabs.',
+     title + '// The visible height of the shadow above the tabs.'],
+    ['bool BrowserView::ShouldShowWindowIcon() const {',
+     `bool BrowserView::ShouldShowWindowIcon() const {
+  if (UseWebAppTitle(*this)) {
+    return false;
+  }`],
+    [`      web_app_window_title_ =
+          AddChildView(std::make_unique<views::Label>(GetWindowTitle()));`,
+     `      web_app_window_title_ = UseWebAppTitle(*this)
+          ? AddChildView(std::make_unique<WebAppTitle>(*this))
+          : AddChildView(std::make_unique<views::Label>(GetWindowTitle()));`],
+    ['    web_app_window_title_->SetText(GetWindowTitle());',
+     `    web_app_window_title_->SetText(GetWindowTitle());
+    web_app_window_title_->SchedulePaint();`]
+  ])
+}
+
+/** Route dock launches and fit the app icon, title and controls in the compact toolbar. */
 export function patchDesktopWindows(stage) {
   patchDock(stage)
   patchFrame(stage)
+  patchSymbols(stage)
+  patchTitle(stage)
 }

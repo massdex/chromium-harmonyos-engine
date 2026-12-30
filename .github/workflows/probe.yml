@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-73e24c138874d135e816be26a849266ca52ad189-{0}-52740257721-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-4e3e1e4d8d3e275fd10c43021455ac071b1cf3f5-{0}-52745368152-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -426,20 +426,22 @@ jobs:
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
           mkdir -p changes/build changes/shortcuts changes/launcher
-          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/install.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css; do
+          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
           echo "0ef37dbef1023a3bf9e619ed33b6dcb0f57203ac4566ce0512c9970994f6d7ea  changes/build/harden.mjs" | sha256sum -c -
-          echo "4c61470aa71023cf4c706cc7c502fa84313a61c1fa791bfc897b5275de66546d  changes/build/adapter.mjs" | sha256sum -c -
-          echo "cea11f34de2453fc531df1b941f70cdd7c8912a6b6a32d4c7320e9c40522f13f  changes/build/window.mjs" | sha256sum -c -
+          echo "0055a63b5c35f2a79285f8f7f67771f7c88f107fbd35e0c1c8e1925e9be26e2e  changes/build/adapter.mjs" | sha256sum -c -
+          echo "ae5930f0c9444b186236d5b1f005803195121e8055d10b4bab66593da1e63555  changes/build/window.mjs" | sha256sum -c -
           echo "b3193d10103dd738dcbbbc3ad77897183632a0e63c8e00a7a0f89c4775457185  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
-          echo "3994f9c7c6fa8650c8ed80aea091903a9b914a0b860cfe7274da6f37a7777f70  changes/shortcuts/edit.mjs" | sha256sum -c -
-          echo "9660cc8aa11f782be37b33dfd1751b1ed82e71322053404eb86b833c17c68c6f  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "802144f402d9c54ffbb192515a8f11316d19fffd7750e4fa54c000fc8f1a8459  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
-          echo "ebd676ba255f291470e2c8977d8d0fe4c15732dfd2a419545d6a01934155654c  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
-          echo "8a2895e52de4e7ff34d6befb0d010ea62e7f6c3af126a194617dece0f281ec68  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
+          echo "364e0f17258b2d67c82b58e195cd7a576f5e531080e869fdb579f547d4d21006  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "0a3a4fe3a5da221ded3690e39cf116f52600cfef307b21289c46c28c8b0538f7  changes/shortcuts/grid.mjs" | sha256sum -c -
+          echo "81d55e9d95713c25075201c334c12e760b2deb0bc0c6e2d5317027dda3230f02  changes/shortcuts/appearance.mjs" | sha256sum -c -
+          echo "87e4e3b79d014bda6476c0e2b69cc8f9248192930b48467b53990fa655956f78  changes/shortcuts/install.mjs" | sha256sum -c -
+          echo "aecb4c2651da4efa7344a2740d002291a30207e791706bc5712ed2ad8b5a64b7  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "8d7db5f425375bd029f572eed0048ba3da28c62661b2cc29781f4bce30ac443c  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
+          echo "95cf94279c6a7697ac155c93298d11a50bcc0b3cfb9639b8140534f66733603b  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
