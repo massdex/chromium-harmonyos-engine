@@ -65,7 +65,13 @@ assert.match(controls,/return OpaqueBrowserFrameView::GetCaptionButtonBounds\(\)
 assert.match(controls,/kMaximize,\s*views::FrameButton::kMinimize,\s*views::FrameButton::kClose/)
 assert(controls.includes('FrameButtonStyle::kMdButton'))
 assert(controls.includes('weak_factory_.GetWeakPtr()'))
-assert(files.get('web_app_adapter.cc').includes('"WebAppAdapter.UseAppControls"'))
+const adapter=files.get('web_app_adapter.cc')
+assert(adapter.includes('"WebAppAdapter.UseAppControls"'))
+const edit=adapter.split('void WebAppAdapter::EditApp(')[1].split('\n}')[0]
+assert(edit.includes('GetJSFunction("WebAppAdapter.EditApp")'))
+assert(!edit.includes('CreateDesktopShortcut'))
+assert.match(edit,/if \(!func\) \{\s+reply\(false\);\s+return;/)
+assert(edit.includes('InvokeAsync<void>(shortcut, reply)'))
 // Align the symbol inside its canvas, leaving the actual hit box alone.
 const line=files.get('chrome_minimize.icon')||''
 const coords=[...line.matchAll(/^(?:MOVE_TO|ARC_TO), [^\n]*?, (\d+),$/gm)]
@@ -80,6 +86,8 @@ assert.match(toolbar,/!BUILDFLAG\(IS_OHOS\) &&\s*base::FeatureList::IsEnabled\(f
 const title=files.get('browser_view.cc')||''
 assert.match(title,/class WebAppTitle : public views::Label/)
 assert(title.includes('GetWindowAppIcon()'))
-assert.match(title,/width\(\) >= kMinimumWidth && height\(\) >= kIconSize/)
+assert.match(title,/kIconSize = gfx::kFaviconSize/)
+assert.match(title,/views::DISTANCE_RELATED_LABEL_HORIZONTAL/)
+assert.match(title,/width\(\) >= IconSpace\(\) \+ kIconSize && height\(\) >= kIconSize/)
 assert(title.includes('GetMirroredXForRect'))
 console.log('Generated Settings and OS adapter contract checks passed')

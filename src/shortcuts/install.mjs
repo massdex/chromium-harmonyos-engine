@@ -134,6 +134,10 @@ export function patchInstall(stage) {
   stage(os + 'web_app_shortcut_ohos.h', '7c81f0ef7a5f587c8dde02d571510243f845108aa6fb3cce5ac499b5216e5f9b', [
     ['namespace internals {', `namespace internals {
 
+// StoreKit SDK 26, productViewManager.checkPinShortcutPermitted(label).
+// Match the editor's UTF-16 input limit, including names used only in Apps.
+inline constexpr size_t kMaxShortcutNameUnits = 255;
+
 // Preview the desktop PNG without changing any files on cancellation.
 GURL GetShortcutTilePreview(const gfx::ImageFamily& favicon);
 

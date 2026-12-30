@@ -13,13 +13,16 @@ import {getHtml} from './shortcut_dialog.html.js';
 
 /** Use the same action label on the Apps menu and dialog. */
 export const editLabel = 'Edit';
+// StoreKit SDK 26 checkPinShortcutPermitted(label). Match kMaxShortcutNameUnits.
+const nameLimit = 255;
 const text = {
+  nameLimit,
   name: 'App name',
   save: 'Save',
   replace: 'Update desktop shortcut',
   replaceNote: 'HarmonyOS will ask to remove the old shortcut and add its replacement. The app stays installed.',
   editNote: 'Saves in this Chromium profile. Your website and sign-in stay the same.',
-  badName: 'Enter an app name of up to 255 characters.',
+  badName: `Enter an app name of up to ${nameLimit} characters.`,
   saveError: 'Could not save changes. Try again.',
   title: 'Create shortcut',
   choose: 'Choose image',
@@ -231,7 +234,7 @@ export class ShortcutDialogElement extends CrLitElement {
   }
 
   private validName_(): boolean {
-    return !this.editing || (!!this.label.trim() && this.label.length <= 255 &&
+    return !this.editing || (!!this.label.trim() && this.label.length <= nameLimit &&
         !Array.from(this.label).some(c => c.charCodeAt(0) < 32) &&
         !/[\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(this.label));
   }

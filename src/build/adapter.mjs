@@ -22,7 +22,7 @@ export function patchAdapter(stage) {
     };
   }
 
-  // Reuse the shortcut handler asynchronously on the browser UI thread.
+  // Never fall back to pinning if an older shell does not support editing.
   void EditApp(const DesktopShortcut& shortcut, std::function<void(bool)> reply);
 
   void UseAppControls(int32_t widget, std::function<void(bool)> reply);
@@ -43,7 +43,7 @@ export function patchAdapter(stage) {
     ['bool WebAppAdapter::CreateDesktopShortcut(',
      `void WebAppAdapter::EditApp(const DesktopShortcut& shortcut,
                             std::function<void(bool)> reply) {
-  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.CreateDesktopShortcut");
+  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.EditApp");
   if (!func) {
     reply(false);
     return;

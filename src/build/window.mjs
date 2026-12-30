@@ -166,7 +166,7 @@ class WebAppTitle : public views::Label {
   gfx::Insets GetInsets() const override {
     gfx::Insets padding = views::Label::GetInsets();
     if (FitsIcon()) {
-      constexpr int space = kIconSize + kGap;
+      const int space = IconSpace();
       padding += GetMirrored() ? gfx::Insets::TLBR(0, 0, 0, space)
                                : gfx::Insets::TLBR(0, space, 0, 0);
     }
@@ -193,12 +193,16 @@ class WebAppTitle : public views::Label {
   }
 
  private:
-  static constexpr int kIconSize = 16;
-  static constexpr int kGap = 6;
-  static constexpr int kMinimumWidth = kIconSize + kGap + kIconSize;
+  static constexpr int kIconSize = gfx::kFaviconSize;
+
+  int IconSpace() const {
+    return kIconSize + views::LayoutProvider::Get()->GetDistanceMetric(
+                           views::DISTANCE_RELATED_LABEL_HORIZONTAL);
+  }
 
   bool FitsIcon() const {
-    return width() >= kMinimumWidth && height() >= kIconSize;
+    // Leave at least one icon's width for text after the icon and its gap.
+    return width() >= IconSpace() + kIconSize && height() >= kIconSize;
   }
 
   const raw_ref<BrowserView> browser_;
@@ -220,8 +224,10 @@ function patchTitle(stage) {
     ['#include "ohos/adapter/window/app_window_adapter.h"', `#include "ohos/adapter/context/context_adapter.h"
 #include "ohos/adapter/window/app_window_adapter.h"`],
     ['#include "ui/gfx/canvas.h"', `#include "ui/gfx/canvas.h"
+#include "ui/gfx/favicon_size.h"
 #include "ui/gfx/image/image_skia.h"
-#include "ui/views/controls/label.h"`],
+#include "ui/views/controls/label.h"
+#include "ui/views/layout/layout_provider.h"`],
     ['// The visible height of the shadow above the tabs.',
      title + '// The visible height of the shadow above the tabs.'],
     ['bool BrowserView::ShouldShowWindowIcon() const {',

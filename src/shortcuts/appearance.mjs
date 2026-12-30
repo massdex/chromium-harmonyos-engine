@@ -18,7 +18,13 @@ void WebAppBrowserController::OnLocalAppearance(unsigned version,
   local_icon_.reset();
   // Only the shell returns this bounded, normalized PNG. The Apps renderer
   // cannot supply either a URL or the bytes to this path.
-  if (!result.empty() && result.size() <= 160 * 1024) {
+  // Artwork.ets caps PNGs at StoreKit's 100 KB. Allow 4 base64 characters
+  // per 3 bytes and up to 6 JSON bytes per escaped UTF-16 unit.
+  constexpr size_t kMaxPngBytes = 100000;
+  constexpr size_t kMaxReply =
+      ((kMaxPngBytes + 2) / 3) * 4 + 6 * internals::kMaxShortcutNameUnits +
+      sizeof(R"({"name":"","icon":"data:image/png;base64,"})");
+  if (!result.empty() && result.size() <= kMaxReply) {
     auto data = base::JSONReader::ReadDict(result, base::JSON_PARSE_RFC);
     const auto* name = data ? data->FindString("name") : nullptr;
     const auto* icon = data ? data->FindString("icon") : nullptr;
@@ -58,6 +64,8 @@ export function patchAppAppearance(stage) {
   mutable std::optional<ui::ImageModel> app_icon_;`]
   ])
   stage(controller+'cc', '67d694ed9ee10f7efcbeaf252e5f57eb9d3345b3ba356a142a0efb3079bab6da', [
+    ['#include <algorithm>', `#include <algorithm>
+#include <string_view>`],
     ['#include "base/callback_list.h"', `#include "base/base64.h"
 #include "base/callback_list.h"`],
     ['#include "base/memory/raw_ptr.h"', `#include "base/json/json_reader.h"

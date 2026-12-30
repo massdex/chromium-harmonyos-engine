@@ -122,7 +122,8 @@ base::FilePath ShortcutTile(Profile* profile, const webapps::AppId& app_id) {
 
 bool ValidAppName(const std::string& name) {
   const auto utf16 = base::UTF8ToUTF16(name);
-  if (utf16.size() > 255 || base::TrimWhitespace(utf16, base::TRIM_ALL).empty()) {
+  if (utf16.size() > web_app::internals::kMaxShortcutNameUnits ||
+      base::TrimWhitespace(utf16, base::TRIM_ALL).empty()) {
     return false;
   }
   for (const auto c : utf16) {

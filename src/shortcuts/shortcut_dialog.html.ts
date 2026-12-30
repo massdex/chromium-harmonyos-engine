@@ -15,7 +15,7 @@ export function getHtml(
           ${view.editing ? html`
             <label class="edit-name">
               ${view.text.name}
-              <input type="text" maxlength="255" dir="auto" .value="${view.name}"
+              <input type="text" maxlength="${view.text.nameLimit}" dir="auto" .value="${view.name}"
                   ?disabled="${view.busy}" @input="${this.onNameInput}">
               <span class="origin" dir="ltr">${view.origin}</span>
             </label>` : html`<span class="name" dir="auto">${view.name}</span>`}

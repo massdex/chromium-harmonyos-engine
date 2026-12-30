@@ -431,16 +431,16 @@ jobs:
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
           echo "0ef37dbef1023a3bf9e619ed33b6dcb0f57203ac4566ce0512c9970994f6d7ea  changes/build/harden.mjs" | sha256sum -c -
-          echo "0055a63b5c35f2a79285f8f7f67771f7c88f107fbd35e0c1c8e1925e9be26e2e  changes/build/adapter.mjs" | sha256sum -c -
-          echo "ae5930f0c9444b186236d5b1f005803195121e8055d10b4bab66593da1e63555  changes/build/window.mjs" | sha256sum -c -
+          echo "1ece4c4f2c87f004be1507cd929c69d4351a0d0e9c38fe492834686526313c6c  changes/build/adapter.mjs" | sha256sum -c -
+          echo "f7abbdf3965ed81ac4968ce668a74998ca07e4369ca2ceb8344f18256ed90869  changes/build/window.mjs" | sha256sum -c -
           echo "b3193d10103dd738dcbbbc3ad77897183632a0e63c8e00a7a0f89c4775457185  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
-          echo "364e0f17258b2d67c82b58e195cd7a576f5e531080e869fdb579f547d4d21006  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "b3a676192beee2b5dfcea56bc168a9285185e7561c9599b0e3be007124d46d20  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "0a3a4fe3a5da221ded3690e39cf116f52600cfef307b21289c46c28c8b0538f7  changes/shortcuts/grid.mjs" | sha256sum -c -
-          echo "81d55e9d95713c25075201c334c12e760b2deb0bc0c6e2d5317027dda3230f02  changes/shortcuts/appearance.mjs" | sha256sum -c -
-          echo "87e4e3b79d014bda6476c0e2b69cc8f9248192930b48467b53990fa655956f78  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "aecb4c2651da4efa7344a2740d002291a30207e791706bc5712ed2ad8b5a64b7  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
-          echo "8d7db5f425375bd029f572eed0048ba3da28c62661b2cc29781f4bce30ac443c  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
+          echo "4901928ce58332e22e19eba22a2732bac89951de7368e27799195e28fb16ae19  changes/shortcuts/appearance.mjs" | sha256sum -c -
+          echo "b4f92ee50ac90fb220e3af7af293f1d6430698f0273554698072c665ab3ff919  changes/shortcuts/install.mjs" | sha256sum -c -
+          echo "e20b8378076e8621956850cf4a9de19e87812b9fc30bc635dc3343ff202299fa  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "4a0fb967b8d0f79625ae64639961e18d9441c10133b3849d653fc8a3bb1887a7  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
           echo "95cf94279c6a7697ac155c93298d11a50bcc0b3cfb9639b8140534f66733603b  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
