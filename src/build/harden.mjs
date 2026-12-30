@@ -1,7 +1,8 @@
 // Node 22+ and a clean ported Chromium checkout as working directory.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { installShortcutEditor } from '../shortcuts/edit.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const pending = new Map()
@@ -325,6 +326,8 @@ stage('components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc', '8
 // Fit transparent artwork inside 80% of the tile, with contrast for pale logos.
 // Pass the final image to the original checksum and persistence path.
 stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc', '408dffd7729526e34ee00dd52094419a519acbab32e8058a978138612ed11d83', [
+  ['icon_file.value(), "", shortcut_info.open_as_window};',
+   'icon_file.value(), "", shortcut_info.open_as_window, shortcut_info.shortcut_style};'],
   ['#include "ui/gfx/image/image_family.h"', `#include "ui/gfx/color_analysis.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -355,6 +358,13 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
   }
   if (tile.empty() || !CheckAndSaveIcon(icon_file, tile)) {`]
 ])
+
+installShortcutEditor(stage)
+for (const file of ['shortcut_dialog.ts', 'shortcut_dialog.css']) {
+  const target = 'chrome/browser/resources/app_home/' + file
+  assert(!existsSync(target), target)
+  pending.set(target, readFileSync(new URL('../shortcuts/' + file, import.meta.url), 'utf8'))
+}
 
 if (process.argv[2] === '--check-native') {
   for (const [path, text] of pending) console.log(sha(text), path)

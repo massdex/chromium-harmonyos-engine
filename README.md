@@ -56,3 +56,17 @@ Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` a
 OHOS now initializes the system font manager synchronously before the renderer starts its file restrictions. Compare system and web fonts on device to verify text layout and visible pixels.
 
 On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony musl (third_party_musl at 07fa503bf652dcaad71e88c9c2bcb93bdc56efc2, src/thread/pthread_create.c). That implementation includes CLONE_DETACHED. The previous glibc thread check does not. All other clone requests receive EPERM. This change targets the observed startup SIGSYS. Its cause remains unconfirmed until device testing.
+
+## Web app shortcut editor
+
+In a matching HarmonyOS shell, right-click a locally installed web app on `chrome://apps` and use **Create shortcut**. Choose an image, background and size in the Chromium dialog or keep the automatic icon. HarmonyOS still asks for the desktop pin. The Apps page reads the saved image for the same app and profile after pinning. Site metadata, tab favicons, managed and isolated apps, and extensions keep their existing behavior.
+
+The app page can request a preview or an image picker. Only the browser resolves an installed app to a profile path. The renderer supplies numeric style values and a temporary selection number. It cannot supply a path or image file to the pin request. The shell owns the image and validates the request. Package with the matching shell that implements the preview and style contract.
+
+Test with the pinned Chromium checkout after the stable port. Pass a tree containing the original upstream files as well as those overlaid by the port. Run these from the repository root with Node 24 and the SDK TypeScript module on `NODE_PATH`.
+
+```sh
+node --experimental-vm-modules test/build/check.mjs "$ported_source"
+node test/shortcuts/dialog.mjs
+node test/shortcuts/index.mjs | diff -u docs/shortcuts.md -
+```

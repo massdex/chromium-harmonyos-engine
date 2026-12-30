@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-a22c43f36e2b955ced7f169b1b8fd98db50912e8-{0}-52641774187-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-39617ee646664df0297acf6657ca6b6fb3efba18-{0}-52655221269-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -425,10 +425,16 @@ jobs:
           # Restore stable input times only for the immutable, pinned build.
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
-          curl --proto '=https' -fsSL --retry 3 --max-time 90 -o harden.mjs \
-            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/build/harden.mjs"
-          echo "54a1a2a66bde9f1d7b60ff21feaa70871daaaafd0b3802f916ed276484699a80  harden.mjs" | sha256sum -c -
-          (cd src && node ../harden.mjs) | tee edits.sha256
+          mkdir -p changes/build changes/shortcuts
+          for file in build/harden.mjs shortcuts/edit.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.css; do
+            curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
+              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
+          done
+          echo "f08452b422a61f88505a03b50e807a5b9a9b761e801c9acd3af02e7cc40e0b03  changes/build/harden.mjs" | sha256sum -c -
+          echo "b2b1fb45741fcbe5159a10b577aef00ec5eabaa8c20e1aa974d3a98f7826fd84  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "f6293974fbdf8ee0e98dcd29a458f56f17721099962fcaa063fa3079e45a35ed  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "9ab193fd672f77f3ba07956f7c9f1eafef7a2fa44a5886b1f9931795771699ed  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
+          (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
           head -20 edits.sha256 > original-edits.sha256
