@@ -10,7 +10,9 @@ const editor = new SourceTextModule(readFileSync('src/shortcuts/edit.mjs','utf8'
 const install = new SourceTextModule(readFileSync('src/shortcuts/install.mjs','utf8'))
 const appearance = new SourceTextModule(readFileSync('src/launcher/appearance.mjs','utf8'))
 const adapter = new SourceTextModule(readFileSync('src/build/adapter.mjs','utf8'))
+const desktop = new SourceTextModule(readFileSync('src/build/window.mjs','utf8'))
 await mod.link(async specifier => {
+  if (specifier === './window.mjs') return desktop
   if (specifier === '../shortcuts/edit.mjs') return editor
   if (specifier === './install.mjs') return install
   if (specifier === '../launcher/appearance.mjs') return appearance
@@ -27,13 +29,15 @@ assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
 assert.deepEqual(Object.getOwnPropertyNames(install.namespace), ['installHost','patchInstall'])
 assert.deepEqual(Object.keys(appearance.namespace), ['installLauncherSettings'])
 assert.deepEqual(Object.keys(adapter.namespace), ['patchAdapter'])
+assert.deepEqual(Object.keys(desktop.namespace), ['patchDesktopWindows'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
 const fallback = workflow.match(/format\('objects-[0-9a-f]{40}-\{0\}-(\d+)-\d+'/)
 assert(fallback, 'Missing pinned build fallback')
 assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+' '),
        'README must name the workflow fallback run')
-for (const file of ['build/harden.mjs','build/adapter.mjs','launcher/appearance.mjs',
+for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
+                    'launcher/appearance.mjs',
                     'launcher/choices.ts','shortcuts/edit.mjs','shortcuts/install.mjs',
                     'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
                     'shortcuts/shortcut_dialog.css']) {
@@ -41,10 +45,13 @@ for (const file of ['build/harden.mjs','build/adapter.mjs','launcher/appearance.
   assert(workflow.includes(sum + '  changes/' + file),file)
 }
 assert(workflow.indexOf('node ../changes/build/harden.mjs') > workflow.indexOf('touch -d @'))
-const published = readFileSync('src/build/adapter.mjs','utf8').match(/\/\*\* (.+) \*\/\nexport function (\w+)/)
-assert(published)
 console.log('# Native build entry\n\nRun harden.mjs once in a clean patched source tree.\n')
-console.log('- '+published[2]+' — '+published[1])
+for (const name of ['adapter','window']) {
+  const comment = /\/\*\* (.+) \*\/\nexport function (\w+)/
+  const published = readFileSync('src/build/'+name+'.mjs','utf8').match(comment)
+  assert(published)
+  console.log('- '+published[2]+' — '+published[1])
+}
 
 // Run the actual native edits in memory against a pristine, port-patched tree.
 import {execFileSync} from 'node:child_process'
@@ -75,7 +82,9 @@ assert.deepEqual(check.trim().split('\n'),[
   '40890e2bf6d1b0ccf29b0c555c7236df6d0ce82559ca19e62e7ec224768aecd1 content/browser/BUILD.gn',
   'ec2c4e46cb63f8a775679ce2c0d25e64367855356f3bfbd64ed4d78931e3d68f chrome/browser/media/ohos/cdm/media_drm_storage_factory.cc',
   'a51ae4ee0226a25675622d40db7c7b93d1261f72872d25d47d8c091f9ca5298c chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc',
-  '3d1e7c7a5b87baeda73a192d35b9e1ae7a308a8674b3c4305bea527ecc52fff7 chrome/browser/ui/ohos/execute_command_singleton.cc',
+  '9aaf9a0908cb5a06e44580ffa5fcf93a8dca74a6b53413d0b8f50cb2b6c7d303 chrome/browser/ui/ohos/execute_command_singleton.cc',
+  '9af2b34d7a287e6bf843281b3ad6e40f369719207e5f7ba232b0e5eaab159fc8 chrome/browser/ui/views/frame/browser_frame_view_ohos.h',
+  '91af33b002af37d2f68a20bf54e02474b5439cd45345e6242b98177629c0e125 chrome/browser/ui/views/frame/browser_frame_view_ohos.cc',
   'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc',
   'c4b32d5139f68a74cd83c97da518f6ec51c1c648ef7653c376dea424c37896c4 chrome/browser/BUILD.gn',
   'b3751695869042139915b500b18e5dafc3e4d09079709f0caf87be4b5783c643 chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc',
@@ -91,7 +100,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '7f820cb44e649191695836e23d8da54d791594c646d9184e47b0d10caf81536b chrome/browser/ui/webui/app_home/app_home.mojom',
   'ba4dbe9abd7c70b3b0ee5241fa77eb29a27fdd3653ade64ea59adfbb2660649d chrome/browser/ui/webui/app_home/app_home_page_handler.h',
   'c8e78423e7aa51638aa8077ab2b2586e1a0080a63f5a3fe8cbde015a4f3f1f51 chrome/browser/ui/webui/app_home/BUILD.gn',
-  '50f5de06e9c97d7e2854711c6dbfb054673aa5618db06931ef0b5151fa516bfd chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
+  'f0512602d626e6179d3f360694c83bf2a1979b02085c2e0e19859bccd60ed9b6 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
   '2cd28e6eaa35afcac7c6b49770f149f20a4eedec09f0085b0eeeafebcb8e4415 chrome/browser/resources/app_home/app_item.ts',
   '835a3f5715327759181d45b530953964822a86a79c8243a02650d9cc4362299a chrome/browser/resources/app_home/BUILD.gn',
   '1f96c5eec751fba77f048600175eac0898e270567df602896870b4d7221ee4bc chrome/browser/web_applications/os_integration/os_integration_sub_manager.h',
@@ -99,15 +108,15 @@ assert.deepEqual(check.trim().split('\n'),[
   'd40a672076fbc84ea3bd050ffd29ab33127bda08dc3299b2364339770fd7e86a chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h',
   '0421837f6de169978e7aba94b24449affad29fe85648b48403347c16f9bba457 chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
   'cde735832530bd277e61f68fcc790d4d7cb6e0d58025df7c3eb18a9c78b29c09 chrome/browser/resources/app_home/app_list.ts',
-  '46f633faf21c0aa7cfc07813cf8459b9283f8e933b3b73b5cfe763fa02d5d1ed ohos/adapter/web_app/web_app_adapter.h',
-  'a7c3320826b918bf14e51b92fd254573324609e7a3918a70a8cae3e53bd4811c ohos/adapter/web_app/web_app_adapter.cc',
+  '8ec1442726a14e080e96fc573f134a5f0a619adf9c1d1fa3ba847aae7cec8b5d ohos/adapter/web_app/web_app_adapter.h',
+  '78e449bc3a9870a6dc46b890de53981774ee41fe5e61fbbc57358c0c20c8114f ohos/adapter/web_app/web_app_adapter.cc',
   '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',
   'c374669f3eaa7db8d0732c01f17c55dc35d5e7b1f10d7f1c9991c8e52f50e112 chrome/browser/ui/webui/settings/appearance_handler.h',
   'd3afd102bd05ae19e60662ebbc8bad297c113675aeeed94e25e0f20da6f64813 chrome/browser/ui/webui/settings/appearance_handler.cc',
   'fcf6d6663809aae82a462a3a52009db3d9a4314d757cba1b3475bb102e1af1d2 chrome/browser/resources/settings/appearance_page/appearance_browser_proxy.ts',
   '449cdf98a84d002ab36be04d0477e306d3cadb3e867fef25fbd2130a1ca5c7b2 chrome/browser/resources/settings/appearance_page/appearance_page.ts',
   'dd262f989c4573aad2cf6eee1ad900a0e7ccee667dd92d7ae5eed8f0f65071ab chrome/browser/resources/settings/appearance_page/appearance_page.html.ts',
-  '89df4409745afd7480d6c48060103c1049a8ac0823bb81026fefeb44b0cdf5bf chrome/browser/resources/settings/appearance_page/appearance_page.css',
+  '2ca6f8ff23c6425d5fbdf16e73a1f026e88c8bb519fcde9ba439b0bf4596eab0 chrome/browser/resources/settings/appearance_page/appearance_page.css',
   '802144f402d9c54ffbb192515a8f11316d19fffd7750e4fa54c000fc8f1a8459 chrome/browser/resources/app_home/shortcut_dialog.ts',
   'ebd676ba255f291470e2c8977d8d0fe4c15732dfd2a419545d6a01934155654c chrome/browser/resources/app_home/shortcut_dialog.html.ts',
   '8a2895e52de4e7ff34d6befb0d010ea62e7f6c3af126a194617dece0f281ec68 chrome/browser/resources/app_home/shortcut_dialog.css'

@@ -214,6 +214,12 @@ await test('Install host has no second close bar and matches the shared editor w
   const bounds=installHost.match(/set_dialog_size\(gfx::Size\((\d+), (\d+)\)\)/)
   assert.equal(Number(bounds[1]),width)
   assert(Number(bounds[2])<=width)
+  // The pictured Apps dialog is 820 by 699 device pixels at this CSS width.
+  const measured=Math.ceil(699*width/820)
+  const colourRow=20+2*8+16 // cr-dialog line, swatch input padding and fieldset gap
+  assert.equal(Number(bounds[2]),measured+colourRow)
+  assert.match(css,/cr-dialog\[hide-backdrop\]::part\(wrapper\)\s*\{[^}]*height:\s*100%/)
+  assert.doesNotMatch(css,/::part\(body-container\)/,'Preserve Chromium scrolling')
   assert.match(installHost,/set_show_close_button\(false\)/)
   assert.match(installHost,/set_can_close\(true\)/)
 })

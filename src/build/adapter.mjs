@@ -12,15 +12,17 @@ export function patchAdapter(stage) {
   std::string shortcutStyle = "";`],
     ['  bool CreateDesktopShortcut(',
      `  // The JS bridge copies std::function. Its copies must share one reply.
-  template <typename Callback>
-  static std::function<void(std::string)> ReplyOnce(Callback callback) {
+  template <typename Result = std::string, typename Callback>
+  static std::function<void(Result)> ReplyOnce(Callback callback) {
     auto reply = std::make_shared<Callback>(std::move(callback));
-    return [reply](std::string result) {
+    return [reply](Result result) {
       if (*reply) {
         std::move(*reply).Run(std::move(result));
       }
     };
   }
+
+  void UseAppControls(int32_t widget, std::function<void(bool)> reply);
 
   void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
@@ -36,7 +38,17 @@ export function patchAdapter(stage) {
   ])
   stage('ohos/adapter/web_app/web_app_adapter.cc', 'e4ad60f8af772befd07417995ec34da9f0c5e90b1fa54d2bbb84193e7ccbaa6d', [
     ['bool WebAppAdapter::CreateDesktopShortcut(',
-     `void WebAppAdapter::LauncherIcon(
+     `void WebAppAdapter::UseAppControls(int32_t widget,
+                                   std::function<void(bool)> reply) {
+  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.UseAppControls");
+  if (!func) {
+    reply(false);
+    return;
+  }
+  func->InvokeAsync<void>(widget, reply);
+}
+
+void WebAppAdapter::LauncherIcon(
     const std::string& name,
     std::function<void(std::string)> reply) {
   auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.LauncherIcon");

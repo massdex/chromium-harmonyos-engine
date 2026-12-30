@@ -146,7 +146,7 @@ export function installLauncherSettings(stage, choices) {
 
 /* Let the choices wrap together before the description gets squeezed. */
 #launcherIconRow .flex {
-  flex-basis: 14em;
+  flex-basis: auto;
 }
 
 #launcherIconRow [role=status] {

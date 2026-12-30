@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { patchAdapter } from './adapter.mjs'
+import { patchDesktopWindows } from './window.mjs'
 import { installLauncherSettings } from '../launcher/appearance.mjs'
 import { installShortcutEditor } from '../shortcuts/edit.mjs'
 
@@ -208,10 +209,7 @@ stage('chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc', 'ef932
   ['WindowOpenDisposition::NEW_FOREGROUND_TAB', 'WindowOpenDisposition::kNewForegroundTab']
 ])
 
-stage('chrome/browser/ui/ohos/execute_command_singleton.cc', 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c', [
-  ['WindowOpenDisposition::NEW_WINDOW', 'WindowOpenDisposition::kNewWindow'],
-  ['WindowOpenDisposition::NEW_FOREGROUND_TAB', 'WindowOpenDisposition::kNewForegroundTab']
-])
+patchDesktopWindows(stage)
 
 stage('chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc', '76931e4eb7b9433d76c857a7b2b7889564d088cd1af6cfb1d52535191f74352e', [
   ['gfx::Size(qr_size + qr_margin, qr_size + qr_margin)', 'gfx::Size(kQrCodeImageSize + kQrCodeMargin, kQrCodeImageSize + kQrCodeMargin)']

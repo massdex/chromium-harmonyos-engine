@@ -17,11 +17,13 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     set_dialog_modal_type(ui::mojom::ModalType::kWindow);
     set_dialog_frame_kind(FrameKind::kDialog);
     set_show_dialog_title(false);
-    // The editor fills the client area. Leave room for its colour row.
-    // Its own Cancel button and Escape both release the pending request.
+    // The Apps editor measured 820 by 699 physical pixels at its 456 DIP
+    // width. Round its height up to 389 DIP and allow 52 for Colour (20
+    // line + 16 padding + 16 gap). Notices scroll in cr-dialog's body.
+    // Cancel and Escape both release the pending request.
     set_show_close_button(false);
     set_can_resize(false);
-    set_dialog_size(gfx::Size(456, 440));
+    set_dialog_size(gfx::Size(456, 441));
     set_can_close(true);
     set_can_download(false);
     set_allow_default_context_menu(false);

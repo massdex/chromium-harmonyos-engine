@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {installLauncherSettings} from '../../src/launcher/appearance.mjs'
 import {patchAdapter} from '../../src/build/adapter.mjs'
+import {patchDesktopWindows} from '../../src/build/window.mjs'
 
 const files=new Map()
 function collect(path,digest,edits) {
@@ -12,6 +13,7 @@ function collect(path,digest,edits) {
 }
 installLauncherSettings(collect,readFileSync('src/launcher/choices.ts','utf8'))
 patchAdapter(collect)
+patchDesktopWindows(collect)
 const cpp=files.get('appearance_handler.cc')
 const handler=cpp.split('void AppearanceHandler::HandleLauncherIcon(')[1].split('\n}')[0]
 assert.match(handler,/args\.size\(\) == 2 \? args\[1\]\.GetIfString\(\) : nullptr/)
@@ -43,5 +45,25 @@ if (/launcherChoices img\s*\{[^}]*margin-inline/.test(css)) mismatches.push('dou
 if (css.includes('padding-block:') &&
     template.split('id="launcherIconRow"')[1].split('id="launcherChoices"')[0]
         .includes('cr-padded-text')) mismatches.push('double padding')
+if (!/launcherIconRow .flex\s*\{[^}]*flex-basis: auto/.test(css)) mismatches.push('intrinsic label')
 assert.deepEqual(mismatches,[],'Use Chromium row spacing and icon slots')
+
+// Control ownership must stay with the system until it acknowledges hiding
+// the native buttons. Never let a private dock request reach the normal path.
+const controls=files.get('browser_frame_view_ohos.cc')||''
+const command=files.get('execute_command_singleton.cc')||''
+const dock=command.split('case CommandType::kNewWindow:')[1]?.split('case CommandType::')[0]||''
+assert.match(dock,/param.user_data == "incognito"/)
+assert.match(dock,/!param.url.empty\(\) \|\| param.is_webapp/)
+assert.match(dock,/IsCommandEnabled\(IDC_NEW_INCOGNITO_WINDOW\)/)
+assert.match(dock,/IDC_NEW_INCOGNITO_WINDOW, WindowOpenDisposition::kOffTheRecord/)
+assert.match(dock,/break;\s*\}\s*result->ret_code = 0;\s*executor->CreateNewWindow/)
+assert.match(controls,/GetIsWebAppType\(\) &&\s*!browser_view->GetSupportsTabStrip\(\)/)
+assert.match(controls,/hidden \? Controls::kChromium : Controls::kUnavailable/)
+assert.match(controls,/return controls_ == Controls::kChromium &&\s*GetBrowserView\(\)->ShouldDrawWebAppFrameToolbar/)
+assert.match(controls,/return OpaqueBrowserFrameView::GetCaptionButtonBounds\(\)/)
+assert.match(controls,/kMaximize,\s*views::FrameButton::kMinimize,\s*views::FrameButton::kClose/)
+assert(controls.includes('FrameButtonStyle::kMdButton'))
+assert(controls.includes('weak_factory_.GetWeakPtr()'))
+assert(files.get('web_app_adapter.cc').includes('"WebAppAdapter.UseAppControls"'))
 console.log('Generated Settings and OS adapter contract checks passed')
