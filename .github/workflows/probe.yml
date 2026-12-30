@@ -432,7 +432,7 @@ jobs:
           done
           echo "0496500ea336eef709f5adca8b0143dccdc8744fac291b301953d27c4a7fa825  changes/build/harden.mjs" | sha256sum -c -
           echo "acc221e5ca1f68bb7e7abe90091e45a4c9c2ba58cecd1c20dac5115678dbb2b9  changes/build/adapter.mjs" | sha256sum -c -
-          echo "d60a3b22af7f47dac0b9326dd7c20d0da55e7a8a716a95978e2ea93c69f2dc00  changes/launcher/appearance.mjs" | sha256sum -c -
+          echo "5d9644d972a3c5ee7becfe8795d6bda4c56666cf13ee87809f8d491f73031dcf  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
           echo "44cc815561309209f58afe051b8cd696b72c083ff623591584340f753bf1fe77  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "f915ac4bc90b4244728e8c03f9d4d6c3d29aed7dcbc3e07758379eda642df188  changes/shortcuts/install.mjs" | sha256sum -c -

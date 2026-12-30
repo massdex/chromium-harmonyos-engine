@@ -88,6 +88,13 @@ function patchState(stage, choices) {
   protected readonly launcher_ = new LauncherIcons(
       name => this.appearanceBrowserProxy_.launcherIcon(name),
       () => this.requestUpdate());`],
+    ['  protected onCustomizeToolbarClick_() {',
+     `  protected onLauncherIconClick_(event: Event) {
+    const button = event.currentTarget as HTMLElement;
+    void this.launcher_.choose(button.dataset['icon']!);
+  }
+
+  protected onCustomizeToolbarClick_() {`],
     ['    super.connectedCallback();',
      `    super.connectedCallback();
     void this.launcher_.connect(window);`],
@@ -112,7 +119,7 @@ export function installLauncherSettings(stage, choices) {
         \${this.launcher_.icons.map(icon => html\`
           <cr-button ?disabled="\${this.launcher_.busy}"
               aria-pressed="\${this.launcher_.selected === icon.name}"
-              @click="\${() => this.launcher_.choose(icon.name)}">
+              data-icon="\${icon.name}" @click="\${this.onLauncherIconClick_}">
             <img src="\${icon.src}" alt="">
             \${icon.label}
           </cr-button>
