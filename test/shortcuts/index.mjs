@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 const ts = createRequire(import.meta.url)('typescript')
 
 console.log('# Browser shortcut editor\n')
-for (const name of ['edit.mjs', 'shortcut_dialog.ts']) {
+for (const name of ['edit.mjs', 'shortcut_dialog.ts', 'shortcut_dialog.html.ts']) {
   const path = 'src/shortcuts/' + name
   const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'),
                                    ts.ScriptTarget.Latest, true)

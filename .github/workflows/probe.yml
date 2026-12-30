@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-39617ee646664df0297acf6657ca6b6fb3efba18-{0}-52655221269-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-88eaf9a48f8867a1f2a9d5a13882698d618ca42c-{0}-52662868009-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -426,14 +426,15 @@ jobs:
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
           mkdir -p changes/build changes/shortcuts
-          for file in build/harden.mjs shortcuts/edit.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.css; do
+          for file in build/harden.mjs shortcuts/edit.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
-          echo "f08452b422a61f88505a03b50e807a5b9a9b761e801c9acd3af02e7cc40e0b03  changes/build/harden.mjs" | sha256sum -c -
-          echo "b2b1fb45741fcbe5159a10b577aef00ec5eabaa8c20e1aa974d3a98f7826fd84  changes/shortcuts/edit.mjs" | sha256sum -c -
-          echo "f6293974fbdf8ee0e98dcd29a458f56f17721099962fcaa063fa3079e45a35ed  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
-          echo "9ab193fd672f77f3ba07956f7c9f1eafef7a2fa44a5886b1f9931795771699ed  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
+          echo "8a94eb3fa5fd363c95a5e834508aa73814193017c43414749ef5a2e936b003f6  changes/build/harden.mjs" | sha256sum -c -
+          echo "4d88d71e7d3942a37878b253364e9270b9a910be2b9867b9f280805138866ed7  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
+          echo "8f14a611a2103bc11fc6ddd2c6b1b37c928de35b47a2c2df98ea391749b0ad81  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
@@ -494,7 +495,10 @@ jobs:
           echo "Ninja status=$status reason=$reason seconds=$((SECONDS-start))"
           du -sB1 "$out"
           if (( status != 0 )); then
-            grep -E '^(FAILED|ninja: error)|: error:|error TS[0-9]+|undefined symbol|^Error:' build.log | tail -100 | cut -c1-300 || true
+            # Include lint rule names and line numbers, dropping ANSI colour codes.
+            sed -E 's/\x1b\[[0-9;]*m//g' build.log |
+              grep -E '^(FAILED|ninja: error)|: error:|error TS[0-9]+|undefined symbol|^Error:|^[[:blank:]]*[0-9]+:[0-9]+[[:blank:]]+(error[[:blank:]]|✖)' |
+              tail -100 | cut -c1-300 || true
             exit "$status"
           fi
           test "$reason" = finished

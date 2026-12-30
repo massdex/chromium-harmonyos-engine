@@ -157,15 +157,17 @@ import {UserDisplayMode} from`],
   private pinnedId_ = '';
   private revision_ = 0;
 
-  override updated(changed: PropertyValues<this>) {
+  accessor appInfo: AppInfo = {
+    canEditShortcut: false,`],
+    ['  closeContextMenu() {',
+     `  override updated(changed: PropertyValues<this>) {
     super.updated(changed);
     if (changed.has('appInfo')) {
       void this.refreshIcon_();
     }
   }
 
-  accessor appInfo: AppInfo = {
-    canEditShortcut: false,`],
+  closeContextMenu() {`],
     [`  protected onCreateShortcutItemClick_() {
     if (this.appInfo.id) {
       browserProxyFactory.getInstance().handler.createAppShortcut(
@@ -217,7 +219,8 @@ import {UserDisplayMode} from`],
   stage('chrome/browser/resources/app_home/BUILD.gn', '74e6dd528f23ad897c7573e8173fe6edca222f0064d912bf9ef9f1577601d5b1', [
     ['    "app_item.ts",',
      `    "app_item.ts",
-    "shortcut_dialog.ts",`],
+    "shortcut_dialog.ts",
+    "shortcut_dialog.html.ts",`],
     ['    "app_item.css",',
      `    "app_item.css",
     "shortcut_dialog.css",`]

@@ -21,7 +21,8 @@ assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
 for (const file of ['build/harden.mjs','shortcuts/edit.mjs',
-                    'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.css']) {
+                    'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
+                    'shortcuts/shortcut_dialog.css']) {
   const sum = createHash('sha256').update(readFileSync('src/'+file)).digest('hex')
   assert(workflow.includes(sum + '  changes/' + file),file)
 }
@@ -74,13 +75,14 @@ assert.deepEqual(check.trim().split('\n'),[
   '32e5153670c9cca75f2c92d1508e562903d8a167ac7a6665d12a92fc77af9f95 chrome/browser/ui/webui/app_home/app_home_page_handler.h',
   'fb440896ebeafcdc5635c60c2cb931d1fccb30147d35fbaeb4916ba7b827ff3e chrome/browser/ui/webui/app_home/BUILD.gn',
   '0e50980239128750a48e136f729305671495df04cf43933ce4915b6034e41b59 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
-  '8cc40963f23803926e9bfb7ef8dfc9a23f197b79b676067e5f0f6a836d47e22f chrome/browser/resources/app_home/app_item.ts',
-  'b6d8a9cc321c766caf962ef99057018c4c975c0853ce312aa9c776c20914ba6d chrome/browser/resources/app_home/BUILD.gn',
+  '3651e45600eb1ca1247822a0d2b5230fb2fce95462335cc97fc8b0f61cf286d5 chrome/browser/resources/app_home/app_item.ts',
+  '835a3f5715327759181d45b530953964822a86a79c8243a02650d9cc4362299a chrome/browser/resources/app_home/BUILD.gn',
   '1f96c5eec751fba77f048600175eac0898e270567df602896870b4d7221ee4bc chrome/browser/web_applications/os_integration/os_integration_sub_manager.h',
   '5714d74d2b379ce6960a84471ee571d96808b6456fa9049b09aa82186959907e chrome/browser/web_applications/os_integration/web_app_shortcut.h',
   '5bc763f08107d0d6ed5f5288f8e9a47bc16df2d5833eb45c2a3d3b7a64ae22ed chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
   'd062974e7c56d42ab52986b34453f856cda305d4296631bab4bf18ed56be0da7 ohos/adapter/web_app/web_app_adapter.h',
   '10ad5ccce44e4a846dae7690f353dfaffd944930b31ae8428fdb311aa072606c ohos/adapter/web_app/web_app_adapter.cc',
-  'f6293974fbdf8ee0e98dcd29a458f56f17721099962fcaa063fa3079e45a35ed chrome/browser/resources/app_home/shortcut_dialog.ts',
-  '9ab193fd672f77f3ba07956f7c9f1eafef7a2fa44a5886b1f9931795771699ed chrome/browser/resources/app_home/shortcut_dialog.css'
+  'f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca chrome/browser/resources/app_home/shortcut_dialog.ts',
+  'db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
+  '8f14a611a2103bc11fc6ddd2c6b1b37c928de35b47a2c2df98ea391749b0ad81 chrome/browser/resources/app_home/shortcut_dialog.css'
 ])

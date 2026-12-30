@@ -360,7 +360,7 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
 ])
 
 installShortcutEditor(stage)
-for (const file of ['shortcut_dialog.ts', 'shortcut_dialog.css']) {
+for (const file of ['shortcut_dialog.ts', 'shortcut_dialog.html.ts', 'shortcut_dialog.css']) {
   const target = 'chrome/browser/resources/app_home/' + file
   assert(!existsSync(target), target)
   pending.set(target, readFileSync(new URL('../shortcuts/' + file, import.meta.url), 'utf8'))

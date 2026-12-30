@@ -4,11 +4,12 @@ import '//resources/cr_elements/cr_button/cr_button.js';
 import '//resources/cr_elements/cr_dialog/cr_dialog.js';
 
 import type {CrDialogElement} from '//resources/cr_elements/cr_dialog/cr_dialog.js';
-import {CrLitElement, html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {AppInfo, ShortcutStyle} from './app_home.mojom-webui.js';
 import {browserProxyFactory, ShortcutPreview} from './app_home.mojom-webui.js';
 import {getCss} from './shortcut_dialog.css.js';
+import {getHtml} from './shortcut_dialog.html.js';
 
 const text = {
   title: 'Create shortcut',
@@ -69,17 +70,22 @@ function hex(input: string): string {
 
 /** Open a top-level Chromium modal so its clicks cannot launch the app tile. */
 export function showShortcutDialog(app: AppInfo, refresh: () => void) {
-  const dialog = new ShortcutDialogElement();
+  const dialog = document.createElement('app-shortcut-dialog');
   void dialog.edit(app, refresh);
 }
 
-class ShortcutDialogElement extends CrLitElement {
+/** Dialog for one locally installed PWA. */
+export class ShortcutDialogElement extends CrLitElement {
   static get is() {
     return 'app-shortcut-dialog';
   }
 
   static override get styles() {
     return getCss();
+  }
+
+  override render() {
+    return getHtml.call(this, this.view());
   }
 
   private app!: AppInfo;
@@ -93,7 +99,7 @@ class ShortcutDialogElement extends CrLitElement {
   private submitted = false;
 
   private get dialog() {
-    return this.shadowRoot!.querySelector<CrDialogElement>('cr-dialog')!;
+    return this.shadowRoot.querySelector<CrDialogElement>('cr-dialog')!;
   }
 
   async edit(app: AppInfo, refresh: () => void) {
@@ -134,7 +140,7 @@ class ShortcutDialogElement extends CrLitElement {
     super.disconnectedCallback();
   }
 
-  private async choose_() {
+  async onChooseClick() {
     if (this.submitted || this.reading || !this.draft) {
       return;
     }
@@ -166,7 +172,7 @@ class ShortcutDialogElement extends CrLitElement {
     }
   }
 
-  private reset_() {
+  onResetClick() {
     this.discard_();
     this.choice = original();
     this.rgb = colours[0]!;
@@ -184,7 +190,7 @@ class ShortcutDialogElement extends CrLitElement {
     this.requestUpdate();
   }
 
-  private async create_() {
+  async onCreateClick() {
     if (!this.draft || this.reading || this.submitted ||
         (this.choice.background === 2 && !hex(this.rgb))) {
       return;
@@ -208,95 +214,63 @@ class ShortcutDialogElement extends CrLitElement {
     }
   }
 
-  private preview_() {
+  onModeChange(event: Event) {
+    this.choice.background = Number((event.target as HTMLInputElement).value);
+    this.requestUpdate();
+  }
+
+  onSizeInput(event: Event) {
+    this.choice.side = (event.target as HTMLInputElement).valueAsNumber;
+    this.requestUpdate();
+  }
+
+  onColourInput(event: Event) {
+    this.setColour_((event.target as HTMLInputElement).value);
+  }
+
+  onSwatchClick(event: Event) {
+    this.setColour_((event.currentTarget as HTMLButtonElement).value);
+  }
+
+  onCancelClick() {
+    this.dialog.cancel();
+  }
+
+  onClose() {
+    this.remove();
+  }
+
+  /** Compute the preview and labels together whenever an edit changes. */
+  view() {
     const s = this.choice;
     const native = s.original && s.background === 0 && s.side === tile;
     const picture = s.original ? this.draft?.site : this.photo;
     const src = (native && png(this.draft?.native || '')) ||
         png(picture?.src || '') || this.app.iconUrl;
+    const chosen = hex(this.rgb);
     const fill = native ? 'transparent' :
-        (s.background === 0 ? picture?.automatic : s.background === 2 ? hex(this.rgb) : '');
+        (s.background === 0 ? picture?.automatic : s.background === 2 ? chosen : '');
     const background = hex(fill || '') || 'transparent';
-    return html`
-      <div class="surface">
-        <div class="tile" style="background:${background}">
-          <img alt="" src="${src}" style="transform:scale(${s.side / tile})">
-        </div>
-      </div>`;
-  }
-
-  private palette_() {
-    return html`
-      <div class="row" ?hidden="${this.choice.background !== 2}">
-        <input type="text" .value="${this.rgb}" aria-label="${text.colour}"
-            maxlength="7" aria-invalid="${!hex(this.rgb)}"
-            @input="${(e: Event) => this.setColour_((e.target as HTMLInputElement).value)}">
-        ${colours.map(c => html`
-          <button class="swatch" style="background:${c}" aria-label="${c}"
-              aria-pressed="${hex(this.rgb) === c}"
-              @click="${() => this.setColour_(c)}"></button>`)}
-      </div>`;
-  }
-
-  private controls_() {
-    const s = this.choice;
-    return html`
-      <div class="row" role="radiogroup" aria-label="${text.background}">
-        <span>${text.background}</span>
-        ${text.modes.map((mode, i) => html`
-          <label>
-            <input type="radio" name="mode" .checked="${s.background === i}"
-                @change="${() => { s.background = i; this.requestUpdate(); }}">
-            ${mode}
-          </label>`)}
-      </div>
-      ${this.palette_()}
-      <label class="row">
-        <span>${text.size}</span>
-        <input type="range" min="1" max="${tile}" .value="${String(s.side)}"
-            @input="${(e: Event) => {
-              s.side = (e.target as HTMLInputElement).valueAsNumber;
-              this.requestUpdate();
-            }}">
-        <output>${Math.round(s.side / tile * 100)}%</output>
-      </label>`;
-  }
-
-  override render() {
-    const badColour = this.choice.background === 2 && !hex(this.rgb);
-    const photo = this.choice.original ? this.draft?.site : this.photo;
-    const opaque = this.choice.background === 1 &&
-        photo?.automatic === 'transparent';
-    const notice = this.error || (badColour ? text.invalid : opaque ? text.opaque : '');
+    const badColour = s.background === 2 && !chosen;
+    const opaque = s.background === 1 && picture?.automatic === 'transparent';
+    const notice = this.error ||
+        (badColour ? text.invalid : opaque ? text.opaque : '');
     const busy = this.reading || this.submitted || !this.draft;
-    return html`
-      <cr-dialog show-on-attach ignore-enter-key .noCancel="${this.submitted}"
-          @close="${() => this.remove()}">
-        <div slot="title">${text.title}</div>
-        <div slot="body">
-          <div class="row">
-            <span class="name" dir="auto">${this.app.name}</span>
-            <cr-button ?disabled="${busy}" @click="${this.choose_}">
-              ${text.choose}
-            </cr-button>
-          </div>
-          <div class="preview">${this.preview_()}${this.preview_()}</div>
-          ${this.draft ? html`<fieldset ?disabled="${busy}">${this.controls_()}</fieldset>` : ''}
-          <div class="note">${text.note}</div>
-          <div class="notice" role="status" ?hidden="${!notice}">${notice}</div>
-        </div>
-        <div slot="button-container">
-          <cr-button class="reset" ?disabled="${busy}" @click="${this.reset_}">
-            ${text.reset}
-          </cr-button>
-          <cr-button class="cancel-button" ?disabled="${this.submitted}"
-              @click="${() => this.dialog.cancel()}">
-            ${text.cancel}
-          </cr-button>
-          <cr-button class="action-button" ?disabled="${busy || badColour}"
-              @click="${this.create_}">${text.create}</cr-button>
-        </div>
-      </cr-dialog>`;
+    return {
+      text, colours, tile, src, background, notice, chosen, badColour, busy,
+      name: this.app.name,
+      mode: s.background,
+      side: s.side,
+      rgb: this.rgb,
+      ready: !!this.draft,
+      submitted: this.submitted,
+    };
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'app-shortcut-dialog': ShortcutDialogElement;
   }
 }
 

@@ -42,30 +42,39 @@ const mocks={
   '//resources/cr_elements/cr_button/cr_button.js':{},
   '//resources/cr_elements/cr_dialog/cr_dialog.js':{}
 }
-const source=readFileSync('src/shortcuts/shortcut_dialog.ts','utf8')
-const {outputText,diagnostics}=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{
-  target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS
-}})
-assert.equal(diagnostics.length,0)
-const exports={}
-runInNewContext(outputText,{
-  exports,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
-  customElements:{define:(name,ctor)=>elements.set(name,ctor)},
-  document:{body:{appendChild(item){active=item;item.isConnected=true;dialog.open=true}}}
-})
+function component(file) {
+  const source=readFileSync('src/shortcuts/'+file,'utf8')
+  const {outputText,diagnostics}=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{
+    target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS
+  }})
+  assert.equal(diagnostics.length,0)
+  const exports={}
+  runInNewContext(outputText,{
+    exports,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
+    customElements:{define:(name,ctor)=>elements.set(name,ctor)},
+    document:{
+      createElement(name){const ctor=elements.get(name);assert(ctor,name);return new ctor()},
+      body:{appendChild(item){active=item;item.isConnected=true;dialog.open=true}}
+    }
+  })
+  return exports
+}
 
-/** Collect Lit event handlers on the rendered buttons without invoking private members. */
+mocks['./shortcut_dialog.html.js']=component('shortcut_dialog.html.ts')
+const exports=component('shortcut_dialog.ts')
+
+/** Collect buttons from the actual template, excluding the nested palette. */
 function actions() {
   const t=active.render()
   assert(t.parts.join('').includes('<cr-dialog'))
-  return t.values.filter(v=>typeof v==='function')
+  return t.values.filter((v,i)=>typeof v==='function' && t.parts[i].endsWith('@click="'))
 }
 
 async function show() {
   exports.showShortcutDialog(app,()=>count++)
   await new Promise(resolve=>setImmediate(resolve))
   assert(active instanceof elements.get('app-shortcut-dialog'))
-  const [,choose,reset,cancel,create]=actions()
+  const [choose,reset,cancel,create]=actions()
   return {choose,reset,cancel,create}
 }
 
@@ -116,14 +125,17 @@ function events(root, event) {
 }
 
 controls=await show()
-events(active.render(),'change')[2]()
+events(active.render(),'change')[2].call(active,{target:{value:'2'}})
 const [colour,size]=events(active.render(),'input')
-colour({target:{value:'12345Z'}})
+const clicks=events(active.render(),'click')
+clicks[1].call(active,{currentTarget:{value:'#202124'}})
+assert(JSON.stringify(active.render()).includes('"#202124",true'))
+colour.call(active,{target:{value:'12345Z'}})
 await controls.create.call(active)
 assert.equal(count,3)
 assert.match(JSON.stringify(active.render()),/six-digit colour/)
-colour({target:{value:'12345f'}})
-size({target:{valueAsNumber:84}})
+colour.call(active,{target:{value:'12345f'}})
+size.call(active,{target:{valueAsNumber:84}})
 await controls.create.call(active)
 assert.deepEqual(submitted,{...style,side:84,colour:0x12345f,background:2})
 assert.equal(count,4)

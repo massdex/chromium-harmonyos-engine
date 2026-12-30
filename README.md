@@ -63,6 +63,8 @@ In a matching HarmonyOS shell, right-click a locally installed web app on `chrom
 
 The app page can request a preview or an image picker. Only the browser resolves an installed app to a profile path. The renderer supplies numeric style values and a temporary selection number. It cannot supply a path or image file to the pin request. The shell owns the image and validates the request. Package with the matching shell that implements the preview and style contract.
 
+The combined dialog uses a Chromium Lit element and a separate HTML template. The engine build runs Chromium's type-aware ESLint and CSS checks on the Apps page. The host tests exercise both files with simulated UI events.
+
 Test with the pinned Chromium checkout after the stable port. Pass a tree containing the original upstream files as well as those overlaid by the port. Run these from the repository root with Node 24 and the SDK TypeScript module on `NODE_PATH`.
 
 ```sh
