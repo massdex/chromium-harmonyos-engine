@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- A page install now opens the same Chromium icon editor as Apps. Confirming continues the original shortcut request once. Closing the editor cancels the pin without cancelling the installed app.
+
 - Include the history sync consent screen and its loading page in the OHOS resource pack so the profile picker can finish setup.
 - Register the desktop browser and profile badge preferences on HarmonyOS to prevent a crash during sign-in.
 - Use the Linux desktop list identifiers for Safe Browsing v4 on HarmonyOS. Keep the Chromium service and its existing configuration.

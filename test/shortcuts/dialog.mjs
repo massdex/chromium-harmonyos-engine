@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {runInNewContext} from 'node:vm'
+import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 
 const ts=createRequire(import.meta.url)('typescript')
 const app={name:'Test app',id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
@@ -15,6 +16,8 @@ let submitted, count=0, active, pinned='', imported='', permitted=true
 
 const requests={kPinned:0,kEdit:1,kChoose:2,kDiscard:3}
 const handler={
+  getApps:async()=>({appList:listing}),
+  cancelInstallShortcut(){cancelled++},
   async getShortcutPreview(id,request,selection) {
     assert.equal(id,app.id)
     if(request===requests.kDiscard) discarded.push(selection)
@@ -33,6 +36,7 @@ class Element {
   isConnected=false
   requestUpdate(){}
   disconnectedCallback(){}
+  addEventListener(){}
   remove(){this.isConnected=false;this.disconnectedCallback()}
 }
 const mocks={
@@ -42,8 +46,7 @@ const mocks={
   '//resources/cr_elements/cr_button/cr_button.js':{},
   '//resources/cr_elements/cr_dialog/cr_dialog.js':{}
 }
-function component(file) {
-  const source=readFileSync('src/shortcuts/'+file,'utf8')
+function component(file,source=readFileSync('src/shortcuts/'+file,'utf8')) {
   const {outputText,diagnostics}=ts.transpileModule(source,{reportDiagnostics:true,compilerOptions:{
     target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS
   }})
@@ -53,6 +56,7 @@ function component(file) {
     exports,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
     customElements:{define:(name,ctor)=>elements.set(name,ctor)},
     document:{
+      querySelector:()=>null,removeEventListener:()=>{},
       createElement(name){const ctor=elements.get(name);assert(ctor,name);return new ctor()},
       body:{appendChild(item){active=item;item.isConnected=true;dialog.open=true}}
     }
@@ -146,3 +150,40 @@ await delayed
 assert.equal(discarded.at(-1),19)
 assert.equal(count,4)
 console.log('Apps dialog restores, imports, cancels, resets, rejects stale requests and refreshes the pinned artwork')
+
+// Load the real Apps entry point from the pinned tree. The install window
+// must open exactly the same element without activating an ordinary grid.
+const file='chrome/browser/resources/app_home/app_list.ts'
+let listSource=readFileSync(process.argv[2]+'/'+file,'utf8')
+installShortcutEditor((target,hash,changes)=>{
+  if(target===file)for(const [from,to] of changes)listSource=listSource.replace(from,()=>to)
+})
+for (const module of ['./app_item.js','./app_home_empty_page.js','./app_home_utils.js',
+    '//resources/cr_elements/cr_action_menu/cr_action_menu.js',
+    '//resources/cr_elements/cr_checkbox/cr_checkbox.js','chrome://resources/js/assert.js',
+    './app_list.css.js','./app_list.html.js'])mocks[module]={}
+mocks['//resources/lit/v3_0/lit.rollup.js']={CrLitElement:Element}
+mocks['./shortcut_dialog.js']=exports
+const {AppListElement}=component(file,listSource)
+let listing=[app],cancelled=0
+async function loadApps() {
+  active=undefined
+  new AppListElement()
+  await new Promise(resolve=>setImmediate(resolve))
+}
+await loadApps()
+assert.equal(active,undefined)
+listing=[{...app,editOnOpen:true}]
+await loadApps()
+assert(active instanceof elements.get('app-shortcut-dialog'),'Direct install missed the Chromium editor')
+controls=actions()
+await controls[0].call(active)
+controls[2].call(active)
+assert.equal(cancelled,1)
+assert.equal(discarded.at(-1),19)
+await loadApps()
+submitted=undefined
+await actions()[3].call(active)
+assert.deepEqual(submitted,style)
+assert.equal(cancelled,1)
+console.log('Direct install uses the Apps editor, submits one choice and releases cancelled selections')

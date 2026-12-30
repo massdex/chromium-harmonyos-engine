@@ -7,8 +7,10 @@ import { SourceTextModule } from 'node:vm'
 const source = readFileSync('src/build/harden.mjs', 'utf8')
 const mod = new SourceTextModule(source)
 const editor = new SourceTextModule(readFileSync('src/shortcuts/edit.mjs','utf8'))
+const install = new SourceTextModule(readFileSync('src/shortcuts/install.mjs','utf8'))
 await mod.link(async specifier => {
   if (specifier === '../shortcuts/edit.mjs') return editor
+  if (specifier === './install.mjs') return install
   const stub = {
     'node:assert/strict': 'export default null',
     'node:fs': 'export let readFileSync, writeFileSync, existsSync',
@@ -18,13 +20,14 @@ await mod.link(async specifier => {
   return new SourceTextModule(stub)
 })
 assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
+assert.deepEqual(Object.getOwnPropertyNames(install.namespace), ['installHost','patchInstall'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
 const fallback = workflow.match(/format\('objects-[0-9a-f]{40}-\{0\}-(\d+)-\d+'/)
 assert(fallback, 'Missing pinned build fallback')
 assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+' '),
        'README must name the workflow fallback run')
-for (const file of ['build/harden.mjs','shortcuts/edit.mjs',
+for (const file of ['build/harden.mjs','shortcuts/edit.mjs','shortcuts/install.mjs',
                     'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
                     'shortcuts/shortcut_dialog.css']) {
   const sum = createHash('sha256').update(readFileSync('src/'+file)).digest('hex')
@@ -75,18 +78,20 @@ assert.deepEqual(check.trim().split('\n'),[
   '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc',
   'a58268179fce1ca40182830289f09b4fd702c7b9bcff6e0b0e5142c4dd02299a components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc',
   '4ab75a3e57c8cfaae76890e19b36fcdd4bb63ce9b4c619f8cc1bac49795b9c04 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
-  'd77a1b4a9125a7bc9c78c6383e06692478a2636197404628027e07ff0c51a59e chrome/browser/ui/webui/app_home/app_home.mojom',
-  '32e5153670c9cca75f2c92d1508e562903d8a167ac7a6665d12a92fc77af9f95 chrome/browser/ui/webui/app_home/app_home_page_handler.h',
-  'fb440896ebeafcdc5635c60c2cb931d1fccb30147d35fbaeb4916ba7b827ff3e chrome/browser/ui/webui/app_home/BUILD.gn',
-  '0e50980239128750a48e136f729305671495df04cf43933ce4915b6034e41b59 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
-  '3651e45600eb1ca1247822a0d2b5230fb2fce95462335cc97fc8b0f61cf286d5 chrome/browser/resources/app_home/app_item.ts',
+  '7f820cb44e649191695836e23d8da54d791594c646d9184e47b0d10caf81536b chrome/browser/ui/webui/app_home/app_home.mojom',
+  'ba4dbe9abd7c70b3b0ee5241fa77eb29a27fdd3653ade64ea59adfbb2660649d chrome/browser/ui/webui/app_home/app_home_page_handler.h',
+  'c8e78423e7aa51638aa8077ab2b2586e1a0080a63f5a3fe8cbde015a4f3f1f51 chrome/browser/ui/webui/app_home/BUILD.gn',
+  'ffc885726ac134afcd7c6c4cbf5a991c7717b4bf4c3d248608b05f09477a4e6e chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
+  '2cd28e6eaa35afcac7c6b49770f149f20a4eedec09f0085b0eeeafebcb8e4415 chrome/browser/resources/app_home/app_item.ts',
   '835a3f5715327759181d45b530953964822a86a79c8243a02650d9cc4362299a chrome/browser/resources/app_home/BUILD.gn',
   '1f96c5eec751fba77f048600175eac0898e270567df602896870b4d7221ee4bc chrome/browser/web_applications/os_integration/os_integration_sub_manager.h',
   '5714d74d2b379ce6960a84471ee571d96808b6456fa9049b09aa82186959907e chrome/browser/web_applications/os_integration/web_app_shortcut.h',
-  '5bc763f08107d0d6ed5f5288f8e9a47bc16df2d5833eb45c2a3d3b7a64ae22ed chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
+  '3a9b6a44257dae8d82ecd31e96b71012b388865384eedf832879d96bb95d3dd8 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h',
+  'fe9c278afa8a4efe9aaee8bdb4564e84e4a8a4ae62cb15a606ab6017a1ca8040 chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
+  'cde735832530bd277e61f68fcc790d4d7cb6e0d58025df7c3eb18a9c78b29c09 chrome/browser/resources/app_home/app_list.ts',
   'd062974e7c56d42ab52986b34453f856cda305d4296631bab4bf18ed56be0da7 ohos/adapter/web_app/web_app_adapter.h',
   '10ad5ccce44e4a846dae7690f353dfaffd944930b31ae8428fdb311aa072606c ohos/adapter/web_app/web_app_adapter.cc',
-  'f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca chrome/browser/resources/app_home/shortcut_dialog.ts',
+  '5b3808c001ea68d4c7ad80bc5c540bd44d659216db1830fd393990960af5a11d chrome/browser/resources/app_home/shortcut_dialog.ts',
   'db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
   '16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3 chrome/browser/resources/app_home/shortcut_dialog.css'
 ])

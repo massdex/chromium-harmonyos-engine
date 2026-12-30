@@ -1,10 +1,13 @@
 // Node 22+ in the pinned, ported Chromium tree. All changes go through harden.mjs.
+import {installHost, patchInstall} from './install.mjs'
 
 function patchShortcutApi(stage) {
   stage('chrome/browser/ui/webui/app_home/app_home.mojom', '7b959cbe527a06c08d4cf745bd8382f3c9493272eb340f3fbce946622518c78b', [
     ['  // The type of the app.',
      `  // Editable only for an installed, user-controlled web app in this profile.
   bool can_edit_shortcut;
+  // Only the browser-created install window sets this, never a page URL.
+  bool edit_on_open;
   // The type of the app.`],
     [`// Renderer to browser interface to support chrome://apps WebUI.
 interface PageHandler {`,
@@ -29,7 +32,8 @@ struct ShortcutStyle {
 interface PageHandler {
   GetShortcutPreview(string app_id, ShortcutPreview request, uint32 selection)
       => (string preview);
-  CreateStyledShortcut(string app_id, ShortcutStyle style) => (bool scheduled);`]
+  CreateStyledShortcut(string app_id, ShortcutStyle style) => (bool scheduled);
+  CancelInstallShortcut();`]
   ])
   stage('chrome/browser/ui/webui/app_home/app_home_page_handler.h', 'becea2cd2845bbbe0b89a7ef1ab55ab997b1948bc63dab0649c3aafc94526ab8', [
     ['  void CreateAppShortcut(',
@@ -42,19 +46,24 @@ interface PageHandler {
                             app_home::mojom::ShortcutStylePtr style,
                             CreateStyledShortcutCallback callback) override;
   bool CanEditShortcut(const std::string& app_id) const;
+  void CancelInstallShortcut() override;
   void CreateAppShortcut(`]
   ])
   stage('chrome/browser/ui/webui/app_home/BUILD.gn', '30a24102423f5d3454ec467f21b3c85c3d7c592d4de133239ed1ffeb06842319', [
     ['    "//chrome/browser/resources/app_home:resources",',
      `    "//chrome/browser/resources/app_home:resources",
-    "//ohos/adapter:adapter",`]
+    "//ohos/adapter:adapter",
+    "//ui/web_dialogs",`]
   ])
   stage('chrome/browser/ui/webui/app_home/app_home_page_handler.cc', '82c045f7029141012528daac4645e17ec174abf93a66263ceaf1047e1692ece8', [
     ['#include "base/check_deref.h"',
      `#include <memory>
 
 #include "base/json/json_writer.h"
+#include "base/supports_user_data.h"
 #include "base/task/bind_post_task.h"
+#include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/common/webui_url_constants.h"
 #include "chrome/browser/web_applications/extensions/web_app_extension_shortcut.h"
 #include "chrome/browser/web_applications/os_integration/os_integration_sub_manager.h"
 #include "chrome/browser/web_applications/os_integration/web_app_shortcut.h"
@@ -62,16 +71,19 @@ interface PageHandler {
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "ohos/adapter/web_app/web_app_adapter.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/web_dialogs/web_dialog_delegate.h"
 
 #include "base/check_deref.h"`],
-    ['  app_info->is_locally_installed = is_locally_installed;',
-     `  app_info->is_locally_installed = is_locally_installed;
-  app_info->can_edit_shortcut = CanEditShortcut(app_id);`],
-    ['void AppHomePageHandler::CreateAppShortcut(',
-     `bool AppHomePageHandler::CanEditShortcut(const std::string& app_id) const {
-  const auto& registrar = web_app_provider_->registrar_unsafe();
+    ['namespace webapps {', installHost + `bool web_app::internals::CanEditShortcut(
+    Profile* profile, const webapps::AppId& app_id) {
+  auto* provider = web_app::WebAppProvider::GetForWebApps(profile);
+  if (!provider || profile->IsOffTheRecord()) {
+    return false;
+  }
+  const auto& registrar = provider->registrar_unsafe();
   const auto state = registrar.GetInstallState(app_id);
-  return !profile_->IsOffTheRecord() && !registrar.IsInstalledByPolicy(app_id) &&
+  return !registrar.IsInstalledByPolicy(app_id) &&
          (state == web_app::proto::INSTALLED_WITH_OS_INTEGRATION ||
           state == web_app::proto::INSTALLED_WITHOUT_OS_INTEGRATION) &&
          registrar.AppMatches(app_id,
@@ -79,6 +91,37 @@ interface PageHandler {
          registrar.AppMatches(app_id, web_app::WebAppFilter::InstalledByUser()) &&
          !registrar.AppMatches(app_id, web_app::WebAppFilter::IsIsolatedApp() |
                                           web_app::WebAppFilter::IsIsolatedSubApp());
+}
+
+namespace webapps {`],
+    ['  app_info->is_locally_installed = is_locally_installed;',
+     `  app_info->is_locally_installed = is_locally_installed;
+  app_info->can_edit_shortcut = CanEditShortcut(app_id);`],
+    ['  FillWebAppInfoList(&result);',
+     `  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+    const std::string app_id = dialog->GetDialogArgs();
+    if (CanEditShortcut(app_id)) {
+      auto app = CreateAppInfoPtrFromWebApp(app_id, /*is_update=*/false);
+      app->edit_on_open = true;
+      result.push_back(std::move(app));
+    } else {
+      dialog->OnDialogCloseFromWebUI("");
+    }
+    std::move(callback).Run(std::move(result));
+    return;
+  }
+  FillWebAppInfoList(&result);`],
+    ['void AppHomePageHandler::CreateAppShortcut(',
+     `bool AppHomePageHandler::CanEditShortcut(const std::string& app_id) const {
+  auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents());
+  return (!dialog || dialog->GetDialogArgs() == app_id) &&
+         web_app::internals::CanEditShortcut(profile_, app_id);
+}
+
+void AppHomePageHandler::CancelInstallShortcut() {
+  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+    dialog->OnDialogCloseFromWebUI("");
+  }
 }
 
 // The UI can ask for pixels, never a filesystem path. Resolve the installed
@@ -127,11 +170,17 @@ void AppHomePageHandler::CreateStyledShortcut(
   choice.Set("side", static_cast<int>(style->side));
   choice.Set("original", style->original);
   choice.Set("selection", static_cast<double>(style->selection));
+  auto selection = base::WriteJson(choice).value();
+  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+    std::move(callback).Run(true);
+    dialog->OnDialogCloseFromWebUI(selection);
+    return;
+  }
   web_app::ShortcutLocations locations;
   locations.on_desktop = true;
   auto options = web_app::ConvertShortcutLocationsToSynchronizeOptions(
       locations, web_app::SHORTCUT_CREATION_BY_USER);
-  options.shortcut_style = base::WriteJson(choice).value();
+  options.shortcut_style = std::move(selection);
   web_app_provider_->scheduler().SynchronizeOsIntegration(
       app_id, base::BindOnce(std::move(callback), true), std::move(options),
       /*upgrade_to_fully_installed_if_installed=*/true);
@@ -158,6 +207,7 @@ import {UserDisplayMode} from`],
   private revision_ = 0;
 
   accessor appInfo: AppInfo = {
+    editOnOpen: false,
     canEditShortcut: false,`],
     ['  closeContextMenu() {',
      `  override updated(changed: PropertyValues<this>) {
@@ -240,12 +290,7 @@ function patchRequest(stage) {
      `  bool open_as_window = true;
   std::string shortcut_style;`]
   ])
-  stage('chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc', '37d4606bb6b47dac47e37943f9c490010ac86384f1c42345fd782634354be2f5', [
-    ['  shortcut_info->portal_token = options.portal_token;',
-     `  shortcut_info->portal_token = options.portal_token;
-#elif BUILDFLAG(IS_OHOS)
-  shortcut_info->shortcut_style = std::move(options.shortcut_style);`]
-  ])
+  patchInstall(stage)
 }
 
 function patchAdapter(stage) {

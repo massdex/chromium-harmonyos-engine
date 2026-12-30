@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-88eaf9a48f8867a1f2a9d5a13882698d618ca42c-{0}-52662868009-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-03b60294172133341595858aaa1d459223ea6f06-{0}-52669300670-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -426,13 +426,14 @@ jobs:
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
           mkdir -p changes/build changes/shortcuts
-          for file in build/harden.mjs shortcuts/edit.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css; do
+          for file in build/harden.mjs shortcuts/edit.mjs shortcuts/install.mjs shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
           echo "8a94eb3fa5fd363c95a5e834508aa73814193017c43414749ef5a2e936b003f6  changes/build/harden.mjs" | sha256sum -c -
-          echo "4d88d71e7d3942a37878b253364e9270b9a910be2b9867b9f280805138866ed7  changes/shortcuts/edit.mjs" | sha256sum -c -
-          echo "f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "8077447e3fcc47b8604d32a8e06a957a0d95c32f996a05164e9ea1629c38f99e  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "f915ac4bc90b4244728e8c03f9d4d6c3d29aed7dcbc3e07758379eda642df188  changes/shortcuts/install.mjs" | sha256sum -c -
+          echo "5b3808c001ea68d4c7ad80bc5c540bd44d659216db1830fd393990960af5a11d  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
           echo "16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256

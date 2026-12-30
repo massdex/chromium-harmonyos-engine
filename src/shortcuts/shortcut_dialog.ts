@@ -69,7 +69,7 @@ function hex(input: string): string {
 }
 
 /** Open a top-level Chromium modal so its clicks cannot launch the app tile. */
-export function showShortcutDialog(app: AppInfo, refresh: () => void) {
+export function showShortcutDialog(app: AppInfo, refresh?: () => void) {
   const dialog = document.createElement('app-shortcut-dialog');
   void dialog.edit(app, refresh);
 }
@@ -95,14 +95,14 @@ export class ShortcutDialogElement extends CrLitElement {
   private rgb = colours[0]!;
   private reading = true;
   private error = '';
-  private refresh!: () => void;
+  private refresh?: () => void;
   private submitted = false;
 
   private get dialog() {
     return this.shadowRoot.querySelector<CrDialogElement>('cr-dialog')!;
   }
 
-  async edit(app: AppInfo, refresh: () => void) {
+  async edit(app: AppInfo, refresh?: () => void) {
     this.app = app;
     this.refresh = refresh;
     document.body.appendChild(this);
@@ -136,6 +136,9 @@ export class ShortcutDialogElement extends CrLitElement {
   override disconnectedCallback() {
     if (!this.submitted) {
       this.discard_();
+      if (this.app.editOnOpen) {
+        handler().cancelInstallShortcut();
+      }
     }
     super.disconnectedCallback();
   }
@@ -204,7 +207,7 @@ export class ShortcutDialogElement extends CrLitElement {
         throw new Error(text.pinError);
       }
       this.dialog.close();
-      this.refresh();
+      this.refresh?.();
     } catch {
       this.submitted = false;
       if (this.isConnected) {

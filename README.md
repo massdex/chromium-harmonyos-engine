@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52662868009 only when changes to compiler inputs occur after timestamp normalization. That run saved a partial checkpoint after the Apps CSS and TypeScript lint checks failed. The next compile must pass both checks and link the engine. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52669300670 only when changes to compiler inputs occur after timestamp normalization. This successful build includes the original Apps editor. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -51,7 +51,7 @@ The API 26 job applies [the native build edits](src/build/harden.mjs) after sett
 
 The adapter requests isolated child startup and separate user IDs. Failure to configure an isolated child stops that launch. The ARM64 renderer policy limits process control and rejects direct file opens and connections. Compatibility and actual enforcement require separate device tests before daily use.
 
-Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks all thirty-four build edit results in memory without modifying the checkout. Compare stdout with docs/build.md.
+Run `node --experimental-vm-modules test/build/check.mjs /path/to/patched/src` after applying the pinned port and before hardening. It checks every expected build edit in memory without modifying the checkout. Compare stdout with docs/build.md.
 
 OHOS now initializes the system font manager synchronously before the renderer starts its file restrictions. Compare system and web fonts on device to verify text layout and visible pixels.
 
@@ -63,12 +63,12 @@ In a matching HarmonyOS shell, right-click a locally installed web app on `chrom
 
 The app page can request a preview or an image picker. Only the browser resolves an installed app to a profile path. The renderer supplies numeric style values and a temporary selection number. It cannot supply a path or image file to the pin request. The shell owns the image and validates the request. Package with the matching shell that implements the preview and style contract.
 
-The combined dialog uses a Chromium Lit element and a separate HTML template. The engine build runs Chromium's type-aware ESLint and CSS checks on the Apps page. The host tests exercise both files with simulated UI events.
+The Apps grid and an interactive installation from a page share a single Chromium Lit dialog. The browser binds an install window to one app and profile. It returns the selection to the waiting shortcut request, so it never schedules a second request under the same app lock. Closing the editor leaves the app installed. Background sync and managed installations do not open the editor. The engine build runs Chromium's type-aware ESLint and CSS checks on the Apps page. The host tests exercise the shared element and the page that launches it.
 
 Test with the pinned Chromium checkout after the stable port. Pass a tree containing the original upstream files as well as those overlaid by the port. Run these from the repository root with Node 24 and the SDK TypeScript module on `NODE_PATH`.
 
 ```sh
 node --experimental-vm-modules test/build/check.mjs "$ported_source"
-node test/shortcuts/dialog.mjs
+node test/shortcuts/dialog.mjs "$ported_source"
 node test/shortcuts/index.mjs | diff -u docs/shortcuts.md -
 ```
