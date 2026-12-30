@@ -434,7 +434,7 @@ jobs:
           echo "4d88d71e7d3942a37878b253364e9270b9a910be2b9867b9f280805138866ed7  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
-          echo "8f14a611a2103bc11fc6ddd2c6b1b37c928de35b47a2c2df98ea391749b0ad81  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
+          echo "16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.

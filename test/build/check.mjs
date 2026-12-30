@@ -20,6 +20,10 @@ await mod.link(async specifier => {
 assert.deepEqual(Object.keys(editor.namespace), ['installShortcutEditor'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
+const fallback = workflow.match(/format\('objects-[0-9a-f]{40}-\{0\}-(\d+)-\d+'/)
+assert(fallback, 'Missing pinned build fallback')
+assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+' '),
+       'README must name the workflow fallback run')
 for (const file of ['build/harden.mjs','shortcuts/edit.mjs',
                     'shortcuts/shortcut_dialog.ts','shortcuts/shortcut_dialog.html.ts',
                     'shortcuts/shortcut_dialog.css']) {
@@ -84,5 +88,5 @@ assert.deepEqual(check.trim().split('\n'),[
   '10ad5ccce44e4a846dae7690f353dfaffd944930b31ae8428fdb311aa072606c ohos/adapter/web_app/web_app_adapter.cc',
   'f1be2c4b9b5c9705880b62706d35e43f0020e1778c3d3266f24b2606b20f33ca chrome/browser/resources/app_home/shortcut_dialog.ts',
   'db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
-  '8f14a611a2103bc11fc6ddd2c6b1b37c928de35b47a2c2df98ea391749b0ad81 chrome/browser/resources/app_home/shortcut_dialog.css'
+  '16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3 chrome/browser/resources/app_home/shortcut_dialog.css'
 ])
