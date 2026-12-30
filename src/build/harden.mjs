@@ -240,13 +240,13 @@ stage('chrome/browser/enterprise/connectors/device_trust/device_trust_connector_
 #endif`]
 ])
 
-// The port links the native controllers but omits their resources and Mojo
-// registration. Include only the app pages, leaving other desktop APIs alone.
-const appPages = ['app_home', 'app_settings']
+// The port builds the history opt-in controller and its Mojo bindings, but
+// omits the page that completes profile creation from the OHOS runtime.
+const desktopPages = ['app_home', 'app_settings', 'signin/history_sync_optin']
 const packAnchor = '    if (enable_dice_support || is_chromeos) {\n      sources += [ "$root_gen_dir/chrome/batch_upload_resources.pak" ]'
 stage('chrome/chrome_paks.gni', '88f4e5d0102780563bca0ed3fe5323c986a7add80cdf39e96a48a9f5175bd634', [
-  [packAnchor, '    if (is_ohos) {\n' + appPages.map(page =>
-    `      sources += [ "$root_gen_dir/chrome/${page}_resources.pak" ]\n` +
+  [packAnchor, '    if (is_ohos) {\n' + desktopPages.map(page =>
+    `      sources += [ "$root_gen_dir/chrome/${page.replaceAll('/', '_')}_resources.pak" ]\n` +
     `      deps += [ "//chrome/browser/resources/${page}:resources" ]\n`
   ).join('') + '    }\n\n' + packAnchor]
 ])

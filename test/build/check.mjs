@@ -50,7 +50,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc',
   'c4b32d5139f68a74cd83c97da518f6ec51c1c648ef7653c376dea424c37896c4 chrome/browser/BUILD.gn',
   'b3751695869042139915b500b18e5dafc3e4d09079709f0caf87be4b5783c643 chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc',
-  '301f9c934698e3cf15785c90c327e4c080848e72ca1f06b38abab301a5baf7e2 chrome/chrome_paks.gni',
+  '143ae503461f8313357425bcbb7bf685c145bb8205435c43f92b4bdb4394b429 chrome/chrome_paks.gni',
   '39e095801a02d83fbc846127bbdc1eee369bfaa3bbdac341585efcaf272de2b7 chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc',
   '809faa7b6fe6b2eecd71ffb87adc055e4062eb47f2f918bef887aa893bb5d925 chrome/browser/ui/webui/app_settings/web_app_settings_ui.h',
   '11d1f1bfcb209132df80134d7142052a90e3515d0f357dca8bd2498aa47846be chrome/browser/ui/webui/chrome_web_ui_configs.cc',
