@@ -6,6 +6,7 @@
 
 ### Added
 
+- Support a dock command for a new incognito window and use Chromium’s caption buttons in the compact desktop web app toolbar.
 - Choose a packaged browser icon in Appearance and verify the operating system selection.
 - Combine the desktop icon preview and shortcut action in a Chromium dialog for locally installed, user-controlled web apps. Read back only the confirmed icon in Apps.
 - Measure a pinned Chromium checkout and verify native SDK linking on the hosted runner.
@@ -14,6 +15,7 @@
 
 ### Fixed
 
+- Fit the page installation window to the shared shortcut editor, preview the proposed icon, and align the browser icon row in Appearance.
 - Keep one verified compiler checkpoint. The [backup command](docs/checkpoints.md) requires an exact successful build and checks a replacement before retiring its predecessor.
 
 - A page install now opens the same Chromium icon editor as Apps. Confirming continues the original shortcut request once. Closing the editor cancels the pin without cancelling the installed app.

@@ -57,9 +57,11 @@ OHOS now initializes the system font manager synchronously before the renderer s
 
 On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony musl (third_party_musl at 07fa503bf652dcaad71e88c9c2bcb93bdc56efc2, src/thread/pthread_create.c). That implementation includes CLONE_DETACHED. The previous glibc thread check does not. All other clone requests receive EPERM. This change targets the observed startup SIGSYS. Its cause remains unconfirmed until device testing.
 
-## Browser icon
+## Desktop windows
 
 The browser uses its own caption buttons in the existing desktop web app toolbar once HarmonyOS confirms the native buttons are hidden for that window. Other windows and failed requests retain system controls. The dock opens a normal window or asks Chromium to open a blank incognito window, subject to the profile’s incognito policy.
+
+## Browser icon
 
 Settings → Appearance → Browser icon changes this app for every local profile. The HarmonyOS shell supplies the three packaged previews. Only a user action in the trusted Settings window can request a change. The control reads back the system choice and refreshes when the window regains focus. The tab favicon and installed web apps keep their own artwork.
 
