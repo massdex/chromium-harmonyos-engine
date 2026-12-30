@@ -9,15 +9,19 @@ export const installHost = `namespace {
 class InstallShortcutDialog final : public ui::WebDialogDelegate {
  public:
   InstallShortcutDialog(const webapps::AppId& app_id,
-                        OnDialogClosedCallback done) {
+                        GURL preview,
+                        OnDialogClosedCallback done)
+      : preview_(std::move(preview)) {
     set_dialog_content_url(GURL(chrome::kChromeUIAppsURL));
     set_dialog_args(app_id);
     set_dialog_modal_type(ui::mojom::ModalType::kWindow);
     set_dialog_frame_kind(FrameKind::kDialog);
     set_show_dialog_title(false);
-    // Accommodate the shared 456px editor at its 90vw limit and leave
-    // space for the colour row and notices. The dialog body can scroll.
-    set_dialog_size(gfx::Size(508, 600));
+    // The editor fills the client area. Leave room for its colour row.
+    // Its own Cancel button and Escape both release the pending request.
+    set_show_close_button(false);
+    set_can_resize(false);
+    set_dialog_size(gfx::Size(456, 440));
     set_can_close(true);
     set_can_download(false);
     set_allow_default_context_menu(false);
@@ -31,9 +35,12 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     }
   }
 
-  static ui::WebDialogDelegate* For(content::WebContents* contents) {
+  const GURL& preview() const { return preview_; }
+
+  static InstallShortcutDialog* For(content::WebContents* contents) {
     auto* binding = static_cast<Binding*>(contents->GetUserData(&key_));
-    return binding ? binding->dialog.get() : nullptr;
+    return binding ? static_cast<InstallShortcutDialog*>(binding->dialog.get())
+                   : nullptr;
   }
 
  private:
@@ -43,6 +50,7 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     const base::WeakPtr<ui::WebDialogDelegate> dialog;
   };
   static inline constexpr int key_ = 0;
+  const GURL preview_;
 };
 
 }  // namespace
@@ -50,6 +58,7 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
 void web_app::internals::ShowInstallShortcutDialog(
     Profile* profile,
     const webapps::AppId& app_id,
+    GURL preview,
     base::OnceCallback<void(const std::string&)> done) {
   auto* windows = ProfileBrowserCollection::GetForProfile(profile);
   auto* browser = windows ? windows->GetLastActiveBrowser() : nullptr;
@@ -59,8 +68,9 @@ void web_app::internals::ShowInstallShortcutDialog(
   }
   // The delegate deletes itself on close and reports an empty string for
   // window dismissal. Resume the original install after the window closes.
-  chrome::ShowWebDialog(browser->GetWindow()->GetNativeWindow(), profile,
-                        new InstallShortcutDialog(app_id, std::move(done)));
+  auto* dialog =
+      new InstallShortcutDialog(app_id, std::move(preview), std::move(done));
+  chrome::ShowWebDialog(browser->GetWindow()->GetNativeWindow(), profile, dialog);
 }
 
 `
@@ -89,8 +99,10 @@ const resume = `  // The app lock is held until on_complete runs. Do not queue a
       options.add_shortcut_to_desktop && options.shortcut_style.empty() &&
       IsPageInstall(registrar, app_id) &&
       internals::CanEditShortcut(&profile_.get(), app_id)) {
+    // Read the icon before moving its owner into the continuation.
+    auto preview = internals::GetShortcutTilePreview(shortcut_info->favicon);
     internals::ShowInstallShortcutDialog(
-        &profile_.get(), app_id,
+        &profile_.get(), app_id, std::move(preview),
         base::BindOnce(
             [](base::WeakPtr<ShortcutSubManager> owner,
                SynchronizeOsOptions options, base::OnceClosure done,
@@ -120,11 +132,15 @@ export function patchInstall(stage) {
   stage(os + 'web_app_shortcut_ohos.h', '7c81f0ef7a5f587c8dde02d571510243f845108aa6fb3cce5ac499b5216e5f9b', [
     ['namespace internals {', `namespace internals {
 
+// Preview the desktop PNG without changing any files on cancellation.
+GURL GetShortcutTilePreview(const gfx::ImageFamily& favicon);
+
 // Implemented by the Apps WebUI. The current profile owns the request.
 bool CanEditShortcut(Profile* profile, const webapps::AppId& app_id);
 void ShowInstallShortcutDialog(
     Profile* profile,
     const webapps::AppId& app_id,
+    GURL preview,
     base::OnceCallback<void(const std::string&)> done);`]
   ])
   const begin = `void ShortcutSubManager::CreateShortcut(

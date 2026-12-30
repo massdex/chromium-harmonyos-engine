@@ -13,6 +13,29 @@ cr-dialog {
   --cr-dialog-width: min(456px, 90vw);
 }
 
+/* In the install window Chromium already supplies the dialog frame.
+ * The Apps grid keeps its centred modal and backdrop. */
+cr-dialog[hide-backdrop] {
+  --cr-dialog-border-radius: 0;
+  --cr-dialog-width: 100vw;
+}
+
+cr-dialog[hide-backdrop]::part(dialog) {
+  box-shadow: none;
+  box-sizing: border-box;
+  height: 100vh;
+  inset: 0;
+  margin: 0;
+}
+
+cr-dialog[hide-backdrop]::part(wrapper) {
+  height: 100%;
+}
+
+cr-dialog[hide-backdrop] [slot=button-container] {
+  margin-block-start: auto;
+}
+
 [slot=body] {
   display: grid;
   gap: 16px;

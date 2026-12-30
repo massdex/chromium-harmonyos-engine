@@ -8,7 +8,7 @@ export function getHtml(
     this: ShortcutDialogElement, view: ReturnType<ShortcutDialogElement['view']>) {
   return html`
     <cr-dialog show-on-attach ignore-enter-key .noCancel="${view.submitted}"
-        @close="${this.onClose}">
+        ?hide-backdrop="${view.install}" @close="${this.onClose}">
       <div slot="title">${view.text.title}</div>
       <div slot="body">
         <div class="row">

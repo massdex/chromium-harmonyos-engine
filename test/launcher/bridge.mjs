@@ -31,4 +31,17 @@ assert(buttons.includes('data-icon="${icon.name}"'))
 assert(buttons.includes('@click="${this.onLauncherIconClick_}"'))
 assert.match(page,/protected onLauncherIconClick_\(event: Event\) \{\s+const button = event.currentTarget as HTMLElement;\s+void this.launcher_\.choose\(button.dataset\['icon'\]!\);/)
 assert(template.includes('this.launcher_.selected === icon.name'))
+
+// Match the neighbouring two-line settings controls. Chromium supplies the
+// horizontal insets, divider and button icon spacing in these shared elements.
+const row=template.split('id="launcherIconRow"')[0].split('\n').at(-1)
+const css=files.get('appearance_page.css').split('#launcherIconRow {')[1].split('#toolbarRow {')[0]
+const mismatches=[]
+if (!row.includes('class="cr-row"')) mismatches.push('standard row')
+if (!buttons.includes('<img slot="prefix-icon"')) mismatches.push('centred icon')
+if (/launcherChoices img\s*\{[^}]*margin-inline/.test(css)) mismatches.push('double gap')
+if (css.includes('padding-block:') &&
+    template.split('id="launcherIconRow"')[1].split('id="launcherChoices"')[0]
+        .includes('cr-padded-text')) mismatches.push('double padding')
+assert.deepEqual(mismatches,[],'Use Chromium row spacing and icon slots')
 console.log('Generated Settings and OS adapter contract checks passed')

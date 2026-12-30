@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
+import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
+import {installHost} from '../../src/shortcuts/install.mjs'
 import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 
 const ts=createRequire(import.meta.url)('typescript')
-const app={name:'Test app',id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
+const app={name:'Test app',editOnOpen:false,id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
 const picture={src:'data:image/png;base64,QUJD',automatic:'transparent'}
 const style={side:112,colour:0xfedcba,background:1,original:false,selection:0}
 const draft={native:'',style,site:picture,picture}
@@ -187,3 +189,50 @@ await actions()[3].call(active)
 assert.deepEqual(submitted,style)
 assert.equal(cancelled,1)
 console.log('Direct install uses the Apps editor, submits one choice and releases cancelled selections')
+
+// Inspect the rendered editor on each entry path, including an install
+// before any desktop file exists and an install with an older pin on disk.
+function editor() {
+  const {parts,values}=active.render()
+  assert.equal(parts.join('').split('<cr-dialog ').length,2)
+  return values[parts.findIndex(piece=>piece.endsWith('?hide-backdrop="'))]
+}
+
+await test('Only the page install fills its own window',async()=>{
+  await show()
+  assert.equal(editor(),false)
+  await loadApps()
+  assert.equal(editor(),true)
+  const css=readFileSync('src/shortcuts/shortcut_dialog.css','utf8')
+  assert.match(css,/cr-dialog\[hide-backdrop\]::part\(dialog\)\s*\{[^}]*height:\s*100vh/)
+  assert.match(css,/cr-dialog\[hide-backdrop\]\s*\{[^}]*--cr-dialog-width:\s*100vw/)
+})
+
+await test('Install host has no second close bar and matches the shared editor width',()=>{
+  const css=readFileSync('src/shortcuts/shortcut_dialog.css','utf8')
+  const width=Number(css.match(/--cr-dialog-width: min\((\d+)px/)[1])
+  const bounds=installHost.match(/set_dialog_size\(gfx::Size\((\d+), (\d+)\)\)/)
+  assert.equal(Number(bounds[1]),width)
+  assert(Number(bounds[2])<=width)
+  assert.match(installHost,/set_show_close_button\(false\)/)
+  assert.match(installHost,/set_can_close\(true\)/)
+})
+
+await test('Automatic preview uses the pending tile before pinning, and the saved tile in Apps',async()=>{
+  const pending='data:image/png;base64,UEFHRQ=='
+  const saved='data:image/png;base64,U0FWRUQ='
+  listing=[{...app,editOnOpen:true,iconUrl:pending}]
+  draft.style={...style,side:128,background:0,original:true}
+  for (draft.native of ['',saved]) {
+    await loadApps()
+    assert.equal(active.view().src,pending)
+    events(active.render(),'change')[1].call(active,{target:{value:'1'}})
+    assert.equal(active.view().src,picture.src)
+    assert.equal(active.view().background,'transparent')
+    actions()[1].call(active)
+    assert.equal(active.view().src,pending)
+    actions()[2].call(active)
+  }
+  await show()
+  assert.equal(active.view().src,saved)
+})

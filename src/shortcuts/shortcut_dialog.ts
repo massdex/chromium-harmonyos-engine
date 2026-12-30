@@ -248,7 +248,11 @@ export class ShortcutDialogElement extends CrLitElement {
     const s = this.choice;
     const native = s.original && s.background === 0 && s.side === tile;
     const picture = s.original ? this.draft?.site : this.photo;
-    const src = (native && png(this.draft?.native || '')) ||
+    // An install's automatic tile is still in memory. The file may be
+    // absent or belong to an earlier pin of the same app.
+    const install = this.app.editOnOpen;
+    const preview = install ? this.app.iconUrl : this.draft?.native;
+    const src = (native && png(preview || '')) ||
         png(picture?.src || '') || this.app.iconUrl;
     const chosen = hex(this.rgb);
     const fill = native ? 'transparent' :
@@ -261,6 +265,7 @@ export class ShortcutDialogElement extends CrLitElement {
     const busy = this.reading || this.submitted || !this.draft;
     return {
       text, colours, tile, src, background, notice, chosen, badColour, busy,
+      install,
       name: this.app.name,
       mode: s.background,
       side: s.side,

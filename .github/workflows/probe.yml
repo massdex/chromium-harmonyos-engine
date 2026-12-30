@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-0454a65ba40db89bdca3b64f89c98f846b15f4f8-{0}-52700309534-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-282078011d5f8970d7f6f5438822290b4509d44e-{0}-52728323345-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -430,15 +430,15 @@ jobs:
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
-          echo "0496500ea336eef709f5adca8b0143dccdc8744fac291b301953d27c4a7fa825  changes/build/harden.mjs" | sha256sum -c -
+          echo "a2171b5eda9daa93e330db4ebc32873f02c0f07b49e4edbb45698a7751a3ab3d  changes/build/harden.mjs" | sha256sum -c -
           echo "acc221e5ca1f68bb7e7abe90091e45a4c9c2ba58cecd1c20dac5115678dbb2b9  changes/build/adapter.mjs" | sha256sum -c -
-          echo "5d9644d972a3c5ee7becfe8795d6bda4c56666cf13ee87809f8d491f73031dcf  changes/launcher/appearance.mjs" | sha256sum -c -
+          echo "af392c534da7ee6edc70323ad88795e4b728259188f470af7b78cc0d34a8943f  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
-          echo "44cc815561309209f58afe051b8cd696b72c083ff623591584340f753bf1fe77  changes/shortcuts/edit.mjs" | sha256sum -c -
-          echo "f915ac4bc90b4244728e8c03f9d4d6c3d29aed7dcbc3e07758379eda642df188  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "5b3808c001ea68d4c7ad80bc5c540bd44d659216db1830fd393990960af5a11d  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
-          echo "db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
-          echo "16564c691fd5f68bad16e4d3cc52631bfec2b4fa881c0fca17777ae2d48721c3  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
+          echo "3994f9c7c6fa8650c8ed80aea091903a9b914a0b860cfe7274da6f37a7777f70  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "04ad0a5358b583ec3b0bbc23efe00cfe14231f1533307c96d10c535c19cea814  changes/shortcuts/install.mjs" | sha256sum -c -
+          echo "802144f402d9c54ffbb192515a8f11316d19fffd7750e4fa54c000fc8f1a8459  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "ebd676ba255f291470e2c8977d8d0fe4c15732dfd2a419545d6a01934155654c  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
+          echo "8a2895e52de4e7ff34d6befb0d010ea62e7f6c3af126a194617dece0f281ec68  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.

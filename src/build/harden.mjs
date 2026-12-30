@@ -328,6 +328,8 @@ stage('components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc', '8
 // Fit transparent artwork inside 80% of the tile, with contrast for pale logos.
 // Pass the final image to the original checksum and persistence path.
 stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc', '408dffd7729526e34ee00dd52094419a519acbab32e8058a978138612ed11d83', [
+  ['#include "base/files/file_enumerator.h"', `#include "base/base64.h"
+#include "base/files/file_enumerator.h"`],
   ['icon_file.value(), "", shortcut_info.open_as_window};',
    'icon_file.value(), "", shortcut_info.open_as_window, shortcut_info.shortcut_style};'],
   ['#include "ui/gfx/image/image_family.h"', `#include "ui/gfx/color_analysis.h"
@@ -339,17 +341,19 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
   ['      // If the bitmap could not be encoded to PNG format, skip it.\n', ''],
   ['      continue;\n    }\n    if (!base::WriteFile(icon_file, *png_data))',
    '      return false;\n    }\n    if (!base::WriteFile(icon_file, *png_data))'],
-  ['  if (!CheckAndSaveIcon(icon_file, shortcut_info.favicon)) {',
-   `  const int side = GetDesiredIconSizesForShortcut().back();
+  ['void CreatePlatformShortcuts(', `namespace {
+
+gfx::ImageFamily MakeShortcutTile(const gfx::ImageFamily& favicon) {
+  const int side = GetDesiredIconSizesForShortcut().back();
   gfx::ImageFamily tile;
-  const gfx::Image* icon = shortcut_info.favicon.GetBest(side, side);
+  const gfx::Image* icon = favicon.GetBest(side, side);
   if (icon && !icon->IsEmpty()) {
     const SkBitmap bitmap = icon->AsBitmap();
     if (bitmap.pixmap().computeIsOpaque()) {
-      tile.Add(shortcut_info.favicon.CreateExact(side, side));
+      tile.Add(favicon.CreateExact(side, side));
     } else {
       const int inner = side * 4 / 5;
-      const auto logo = shortcut_info.favicon.CreateExact(inner, inner);
+      const auto logo = favicon.CreateExact(inner, inner);
       const SkColor dominant = color_utils::CalculateKMeanColorOfBitmap(bitmap);
       const bool pale = color_utils::GetContrastRatio(dominant, SK_ColorWHITE) <
                         color_utils::kMinimumVisibleContrastRatio;
@@ -358,6 +362,26 @@ stage('chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
           logo.AsImageSkia()));
     }
   }
+  return tile;
+}
+
+}  // namespace
+
+GURL GetShortcutTilePreview(const gfx::ImageFamily& favicon) {
+  const gfx::ImageFamily tile = MakeShortcutTile(favicon);
+  if (tile.empty()) {
+    return GURL();
+  }
+  const auto png = tile.begin()->As1xPNGBytes();
+  if (!png || !png->size()) {
+    return GURL();
+  }
+  return GURL("data:image/png;base64," + base::Base64Encode(*png));
+}
+
+void CreatePlatformShortcuts(`],
+  ['  if (!CheckAndSaveIcon(icon_file, shortcut_info.favicon)) {',
+   `  const gfx::ImageFamily tile = MakeShortcutTile(shortcut_info.favicon);
   if (tile.empty() || !CheckAndSaveIcon(icon_file, tile)) {`]
 ])
 

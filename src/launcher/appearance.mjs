@@ -110,8 +110,8 @@ export function installLauncherSettings(stage, choices) {
   patchState(stage, choices)
   const toolbar = '    <div id="toolbarRow" class="settings-row">'
   stage(page+'appearance_page.html.ts', '140f723031fa6e3383d08fdc7c29d98bfc0726f17a8554a3410249fcfddcd0b8', [
-    [toolbar, `    <div class="settings-row" id="launcherIconRow">
-      <div class="flex cr-padded-text">
+    [toolbar, `    <div class="cr-row" id="launcherIconRow">
+      <div class="flex">
         <div id="launcherIconTitle">\${this.launcher_.labels.title}</div>
         <div class="secondary">\${this.launcher_.labels.scope}</div>
       </div>
@@ -120,7 +120,7 @@ export function installLauncherSettings(stage, choices) {
           <cr-button ?disabled="\${this.launcher_.busy}"
               aria-pressed="\${this.launcher_.selected === icon.name}"
               data-icon="\${icon.name}" @click="\${this.onLauncherIconClick_}">
-            <img src="\${icon.src}" alt="">
+            <img slot="prefix-icon" src="\${icon.src}" alt="">
             \${icon.label}
           </cr-button>
         \`)}
@@ -141,7 +141,16 @@ export function installLauncherSettings(stage, choices) {
     ['#toolbarRow {', `#launcherIconRow {
   flex-wrap: wrap;
   gap: 8px;
-  padding-block: 12px;
+  padding-block: var(--cr-section-vertical-padding);
+}
+
+/* Let the choices wrap together before the description gets squeezed. */
+#launcherIconRow .flex {
+  flex-basis: 14em;
+}
+
+#launcherIconRow [role=status] {
+  flex-basis: 100%;
 }
 
 #launcherChoices {
@@ -152,12 +161,12 @@ export function installLauncherSettings(stage, choices) {
 
 #launcherChoices img {
   height: 24px;
-  margin-inline-end: 8px;
   width: 24px;
 }
 
 #launcherChoices cr-button {
-  min-height: 40px;
+  height: auto;
+  min-height: var(--cr-button-height);
 }
 
 #launcherChoices cr-button[aria-pressed='true'] {
@@ -168,7 +177,6 @@ export function installLauncherSettings(stage, choices) {
 
 #launcherError {
   color: var(--cr-secondary-text-color);
-  width: 100%;
 }
 
 #launcherError cr-button {

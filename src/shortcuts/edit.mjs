@@ -103,6 +103,9 @@ namespace webapps {`],
     if (CanEditShortcut(app_id)) {
       auto app = CreateAppInfoPtrFromWebApp(app_id, /*is_update=*/false);
       app->edit_on_open = true;
+      if (dialog->preview().is_valid()) {
+        app->icon_url = dialog->preview();
+      }
       result.push_back(std::move(app));
     } else {
       dialog->OnDialogCloseFromWebUI("");
