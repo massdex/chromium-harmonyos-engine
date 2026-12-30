@@ -21,9 +21,10 @@ async function request(name) {
   calls.push(name)
   if (failure) return ''
   if (paused) await paused
-  if (name !== 'query') current = name
+  if (name !== 'query' && !cancel) current = name
   return JSON.stringify({current,icons})
 }
+let cancel = false
 const picker = new exports.LauncherIcons(request,()=>updates++)
 await picker.refresh()
 assert.equal(picker.selected,'blue')
@@ -58,4 +59,36 @@ await broken.refresh()
 assert(broken.error)
 assert.equal(broken.icons.length,0)
 assert(updates>0)
-console.log('Settings readback, same selection, invalid input, in-flight clicks, errors and profile refresh OK')
+for (const response of [
+  {current:'absent',icons},
+  {current:'blue',icons:[{...icons[0],src:'https://example.invalid/bad.svg'}]},
+]) {
+  const invalid=new exports.LauncherIcons(async()=>JSON.stringify(response),()=>{})
+  await invalid.refresh()
+  assert(invalid.error)
+  assert.equal(invalid.icons.length,0)
+}
+cancel=true
+await picker.choose('classic')
+assert.equal(picker.selected,'blue')
+assert(!picker.error)
+assert(picker.unchanged)
+cancel=false
+await picker.choose('classic')
+assert(!picker.unchanged)
+assert.equal(picker.selected,'classic')
+const surface = new EventTarget()
+await picker.connect(surface)
+current = 'gold'
+const before = calls.length
+surface.dispatchEvent(new Event('blur'))
+surface.dispatchEvent(new Event('visibilitychange'))
+assert.equal(calls.length,before)
+surface.dispatchEvent(new Event('focus'))
+await new Promise(resolve=>setImmediate(resolve))
+assert.equal(picker.selected,'gold')
+assert.equal(calls.length,before+1)
+picker.disconnect(surface)
+surface.dispatchEvent(new Event('focus'))
+assert.equal(calls.length,before+1)
+console.log('Settings readback, validation, cancellation, click suppression and window focus lifecycle OK')

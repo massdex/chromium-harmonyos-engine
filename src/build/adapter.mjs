@@ -4,12 +4,25 @@ export function patchAdapter(stage) {
     ['#include <string>',
      `#include <cstdint>
 #include <functional>
-#include <string>`],
+#include <memory>
+#include <string>
+#include <utility>`],
     ['  bool openAsWindow = true;',
      `  bool openAsWindow = true;
   std::string shortcutStyle = "";`],
     ['  bool CreateDesktopShortcut(',
-     `  void LauncherIcon(const std::string& name,
+     `  // The JS bridge copies std::function. Its copies must share one reply.
+  template <typename Callback>
+  static std::function<void(std::string)> ReplyOnce(Callback callback) {
+    auto reply = std::make_shared<Callback>(std::move(callback));
+    return [reply](std::string result) {
+      if (*reply) {
+        std::move(*reply).Run(std::move(result));
+      }
+    };
+  }
+
+  void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
 
   // Return a preview via the ArkUI picker without blocking the browser.

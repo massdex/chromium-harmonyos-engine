@@ -431,10 +431,10 @@ jobs:
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
           echo "0496500ea336eef709f5adca8b0143dccdc8744fac291b301953d27c4a7fa825  changes/build/harden.mjs" | sha256sum -c -
-          echo "722aa309954565adeb201c65a4966660092985db50d4304ad3785c1affab92b4  changes/build/adapter.mjs" | sha256sum -c -
-          echo "fe0536fb4b05a2ca289fbd2ff843544b50c633ed93f009f974aeb04d2a1b98c8  changes/launcher/appearance.mjs" | sha256sum -c -
-          echo "3073ccbc67a3bc17cfc2a1e14d9a05706738c8ab12a4ba9c898a32f602ec0f21  changes/launcher/choices.ts" | sha256sum -c -
-          echo "d84f00c59caf0466f67ec9d95e5625ddb339a4813d2f830f17f020a7f7cad9b6  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "acc221e5ca1f68bb7e7abe90091e45a4c9c2ba58cecd1c20dac5115678dbb2b9  changes/build/adapter.mjs" | sha256sum -c -
+          echo "d60a3b22af7f47dac0b9326dd7c20d0da55e7a8a716a95978e2ea93c69f2dc00  changes/launcher/appearance.mjs" | sha256sum -c -
+          echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
+          echo "44cc815561309209f58afe051b8cd696b72c083ff623591584340f753bf1fe77  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "f915ac4bc90b4244728e8c03f9d4d6c3d29aed7dcbc3e07758379eda642df188  changes/shortcuts/install.mjs" | sha256sum -c -
           echo "5b3808c001ea68d4c7ad80bc5c540bd44d659216db1830fd393990960af5a11d  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "db64fb177f60d72637ec7138bd0b8f525bbaabd481030f16ef8ff828184ae9a8  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -

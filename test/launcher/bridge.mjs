@@ -1,0 +1,30 @@
+// Check the generated boundary and Chromium bindings, independently of pinned hashes.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {installLauncherSettings} from '../../src/launcher/appearance.mjs'
+import {patchAdapter} from '../../src/build/adapter.mjs'
+
+const files=new Map()
+function collect(path,digest,edits) {
+  let text=readFileSync(process.argv[2]+'/'+path,'utf8')
+  for(const [before,after] of edits) text=text.replace(before,()=>after)
+  files.set(path.split('/').pop(),text)
+}
+installLauncherSettings(collect,readFileSync('src/launcher/choices.ts','utf8'))
+patchAdapter(collect)
+const cpp=files.get('appearance_handler.cc')
+const handler=cpp.split('void AppearanceHandler::HandleLauncherIcon(')[1].split('\n}')[0]
+assert.match(handler,/args\.size\(\) == 2 \? args\[1\]\.GetIfString\(\) : nullptr/)
+assert.match(handler,/if \(!name \|\|\s+\(\*name != "query" &&\s+!web_ui\(\)->GetWebContents\(\)->GetPrimaryMainFrame\(\)\s*->HasTransientUserActivation\(\)\)\) \{\s+ResolveJavascriptCallback\(args\[0\], base::Value\(""\)\);\s+return;/)
+assert(!/blue|classic|gold/.test(handler))
+assert.match(cpp,/OnJavascriptDisallowed\(\) \{\s+weak_ptr_factory_\.InvalidateWeakPtrs\(\)/)
+assert.match(handler,/BindOnce\(\s*&AppearanceHandler::OnLauncherIcon, weak_ptr_factory_\.GetWeakPtr\(\)/)
+assert(handler.includes('ReplyOnce('))
+assert.match(files.get('web_app_adapter.h'),/if \(\*reply\) \{\s+std::move\(\*reply\)\.Run\(/)
+assert(files.get('web_app_adapter.cc').includes('"WebAppAdapter.LauncherIcon"'))
+const page=files.get('appearance_page.ts')
+assert(page.includes('this.launcher_.connect(window)') && page.includes('this.launcher_.disconnect(window)'))
+const template=files.get('appearance_page.html.ts')
+assert(template.includes('this.launcher_.choose(icon.name)'))
+assert(template.includes('this.launcher_.selected === icon.name'))
+console.log('Generated Settings and OS adapter contract checks passed')

@@ -17,36 +17,44 @@ function patchHandler(stage) {
   stage(handler+'appearance_handler.cc', 'be61f629b2afd796f72c29ee54ce534f2cb9fb54844ce14a884b453c762c708b', [
     ['#include "base/check.h"', `#include <utility>
 
-#include "base/task/bind_post_task.h"
-#include "base/check.h"`],
+#include "base/check.h"
+#include "base/logging.h"
+#include "base/task/bind_post_task.h"`],
     ['#include "content/public/browser/web_ui.h"', `#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
 #include "ohos/adapter/web_app/web_app_adapter.h"`],
+    ['namespace settings {', `namespace settings {
+namespace {
+constexpr char kMissingLauncherCallback[] =
+    "Browser icon request missing callback ID";
+}  // namespace`],
     ['void AppearanceHandler::OnJavascriptDisallowed() {}',
      `void AppearanceHandler::OnJavascriptDisallowed() {
   weak_ptr_factory_.InvalidateWeakPtrs();
 }
 
 void AppearanceHandler::HandleLauncherIcon(const base::ListValue& args) {
-  if (args.size() != 2 || !args[0].is_string()) {
+  // Without a callback ID there is no promise on this WebUI to settle.
+  if (args.empty() || !args[0].is_string()) {
+    LOG(ERROR) << kMissingLauncherCallback;
     return;
   }
   AllowJavascript();
-  const std::string* name = args[1].GetIfString();
+  const auto* name = args.size() == 2 ? args[1].GetIfString() : nullptr;
   if (!name ||
       (*name != "query" &&
-       ((*name != "blue" && *name != "gold" && *name != "classic") ||
-        !web_ui()->GetWebContents()->GetPrimaryMainFrame()
-             ->HasTransientUserActivation()))) {
+       !web_ui()->GetWebContents()->GetPrimaryMainFrame()
+            ->HasTransientUserActivation())) {
     ResolveJavascriptCallback(args[0], base::Value(""));
     return;
   }
-  auto reply = base::BindPostTaskToCurrentDefault(base::BindRepeating(
-      &AppearanceHandler::OnLauncherIcon, weak_ptr_factory_.GetWeakPtr(),
-      args[0].GetString()));
-  ohos::adapter::WebAppAdapter::GetInstance().LauncherIcon(
-      *name, [reply](std::string result) { reply.Run(std::move(result)); });
+  using ohos::adapter::WebAppAdapter;
+  WebAppAdapter::GetInstance().LauncherIcon(
+      *name, WebAppAdapter::ReplyOnce(base::BindPostTaskToCurrentDefault(
+                 base::BindOnce(
+                     &AppearanceHandler::OnLauncherIcon, weak_ptr_factory_.GetWeakPtr(),
+                     args[0].GetString()))));
 }
 
 void AppearanceHandler::OnLauncherIcon(const std::string& callback_id,
@@ -82,12 +90,9 @@ function patchState(stage, choices) {
       () => this.requestUpdate());`],
     ['    super.connectedCallback();',
      `    super.connectedCallback();
-    void this.launcher_.refresh();
-    window.addEventListener('focus', this.launcher_.refresh);
-    document.addEventListener('visibilitychange', this.launcher_.refresh);`],
+    void this.launcher_.connect(window);`],
     ['    super.disconnectedCallback();',
-     `    window.removeEventListener('focus', this.launcher_.refresh);
-    document.removeEventListener('visibilitychange', this.launcher_.refresh);
+     `    this.launcher_.disconnect(window);
     super.disconnectedCallback();`]
   ])
 }
@@ -100,8 +105,8 @@ export function installLauncherSettings(stage, choices) {
   stage(page+'appearance_page.html.ts', '140f723031fa6e3383d08fdc7c29d98bfc0726f17a8554a3410249fcfddcd0b8', [
     [toolbar, `    <div class="settings-row" id="launcherIconRow">
       <div class="flex cr-padded-text">
-        <div id="launcherIconTitle">Browser icon</div>
-        <div class="secondary">Applies to all profiles on this device</div>
+        <div id="launcherIconTitle">\${this.launcher_.labels.title}</div>
+        <div class="secondary">\${this.launcher_.labels.scope}</div>
       </div>
       <div id="launcherChoices" role="group" aria-labelledby="launcherIconTitle">
         \${this.launcher_.icons.map(icon => html\`
@@ -113,9 +118,14 @@ export function installLauncherSettings(stage, choices) {
           </cr-button>
         \`)}
       </div>
+      <div class="secondary" role="status" ?hidden="\${!this.launcher_.unchanged}">
+        \${this.launcher_.labels.unchanged}
+      </div>
       <div id="launcherError" role="status" ?hidden="\${!this.launcher_.error}">
-        Couldn't confirm the browser icon.
-        <cr-button @click="\${this.launcher_.refresh}">Refresh</cr-button>
+        \${this.launcher_.labels.unavailable}
+        <cr-button @click="\${this.launcher_.refresh}">
+          \${this.launcher_.labels.refresh}
+        </cr-button>
       </div>
     </div>
 ` + toolbar]

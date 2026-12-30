@@ -63,6 +63,7 @@ Settings → Appearance → Browser icon changes this app for every local profil
 
 ```sh
 node test/launcher/choices.mjs
+node test/launcher/bridge.mjs "$ported_source"
 node test/shortcuts/index.mjs launcher | diff -u docs/launcher.md -
 ```
 

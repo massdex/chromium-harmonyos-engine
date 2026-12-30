@@ -143,15 +143,11 @@ void AppHomePageHandler::GetShortcutPreview(
   auto icon = web_app::internals::GetIconFilePath(
       directory, base::UTF8ToUTF16(
                      web_app_provider_->registrar_unsafe().GetAppShortName(app_id)));
-  auto reply = std::make_shared<GetShortcutPreviewCallback>(
-      base::BindPostTaskToCurrentDefault(std::move(callback)));
-  ohos::adapter::WebAppAdapter::GetInstance().GetShortcutPreview(
+  using ohos::adapter::WebAppAdapter;
+  WebAppAdapter::GetInstance().GetShortcutPreview(
       app_id, icon.value(), static_cast<int>(request), selection,
-      [reply](std::string result) {
-        if (*reply) {
-          std::move(*reply).Run(std::move(result));
-        }
-      });
+      WebAppAdapter::ReplyOnce(
+          base::BindPostTaskToCurrentDefault(std::move(callback))));
 }
 
 void AppHomePageHandler::CreateStyledShortcut(
