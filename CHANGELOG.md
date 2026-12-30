@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- Keep one verified compiler checkpoint. The [backup command](docs/checkpoints.md) requires an exact successful build and checks a replacement before retiring its predecessor.
+
 - A page install now opens the same Chromium icon editor as Apps. Confirming continues the original shortcut request once. Closing the editor cancels the pin without cancelling the installed app.
 
 - Include the history sync consent screen and its loading page in the OHOS resource pack so the profile picker can finish setup.

@@ -3,5 +3,5 @@
 | Job | Folder | Public entry | Dependencies | Namespace | Tests |
 | --- | --- | --- | --- | --- | --- |
 | Apply pinned native source changes | src/build | [harden.mjs](build.md) | Node, SHA-256 | build | test/build |
-| Archive and restore encrypted Ninja outputs | src/build | [vault.mjs and checkpoint.mjs](checkpoints.md) | Node, git, gh, dbxcli, Composio, GPG, zstd | build | test/build |
+| Back up, verify and retain one encrypted Ninja checkpoint | src/build | [vault.mjs and checkpoint.mjs](checkpoints.md) | Node, git, gh, dbxcli, Composio, GPG, zstd | build | test/build |
 | Carry an icon choice from Apps or a page installation to one desktop shortcut | src/shortcuts | [editor patch, install host, preview and dialog](shortcuts.md) | Chromium WebUI, Mojo, WebDialogs and the OHOS web app adapter | shortcuts | test/shortcuts, test/build |

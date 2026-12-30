@@ -85,7 +85,7 @@ function pieces(folder,size) {
   assert.equal(entries.length,Math.ceil(size/chunk))
   return Array.from({length:entries.length},(_,i)=>{
     const e=entries.find(x=>x.path_display.endsWith('/part'+i))
-    assert(e?.rev && e.size===Math.min(chunk,size-i*chunk))
+    assert(e?.type==='file' && e.rev && e.size===Math.min(chunk,size-i*chunk))
     return e.rev
   })
 }
@@ -102,33 +102,121 @@ async function backup({key,sizeInBytes}) {
   save(root+'/'+key+'/manifest.json',manifest)
   return manifest
 }
-async function restore(key) {
-  phase='read manifest'
+// Only one successful build may replace the last verified checkpoint.
+// Never infer an operator's choice from cache order or last access time.
+function build(key) {
+  const match=keyPattern.exec(key)
+  assert(match)
+  const [,commit,,run,attempt]=match
+  assert(Number.isSafeInteger(Number(run)) && Number.isSafeInteger(Number(attempt)))
+  return {commit,run:Number(run),attempt:Number(attempt)}
+}
+function successfulBuild(key) {
+  const {commit,run,attempt}=build(key)
+  const state=JSON.parse(gh('run','view',String(run),...target,
+    '--json','status,conclusion,headSha,headBranch,attempt'))
+  assert(state.status==='completed' && state.conclusion==='success')
+  assert(state.headSha===commit && state.headBranch===branch && state.attempt===attempt)
+}
+function older(previous,current) {
+  const a=build(previous), b=build(current)
+  return a.run<b.run || (a.run===b.run && a.attempt<b.attempt)
+}
+function inventory() {
+  const folders=new Map()
+  for(const item of list(root)){
+    const key=item.path_display.split('/').at(-1)
+    if(!keyPattern.test(key))continue
+    assert(item.type==='folder' && item.id && !folders.has(key))
+    folders.set(key,item.id)
+  }
+  return folders
+}
+function manifest(key) {
   const m=JSON.parse(read(root+'/'+key+'/manifest.json'))
   assert(m.repo===repo && m.branch===branch && m.key===key && ticketPattern.test(m.id))
   assert(digestPattern.test(m.digest) && Number.isSafeInteger(m.size) && m.size>0)
   const folder=root+'/'+key+'/'+m.id
   assert.deepEqual(pieces(folder,m.size),m.revisions)
+  return m
+}
+// Account for every child. An unknown file, a replaced folder or a stale
+// revision prevents retirement. A missing receipt can be resumed by sync.
+function inspect(key) {
+  const path=root+'/'+key, m=manifest(key), files=list(path)
+  const receipts=[]
+  let payload=false,index=false
+  for(const item of files){
+    const name=item.path_display.split('/').at(-1)
+    if(name===m.id && item.type==='folder')payload=true
+    else if(name==='manifest.json' && item.type==='file')index=true
+    else{
+      const match=/^restore-(\d+)\.json$/.exec(name)
+      assert(match && item.type==='file')
+      const r=JSON.parse(read(path+'/'+name))
+      assert(r.key===key && r.run===match[1] && r.digest===m.digest)
+      receipts.push(name)
+    }
+  }
+  assert(payload && index)
+  return {m,receipts:receipts.sort(),ids:files.map(e=>[e.id,e.rev]).sort()}
+}
+async function restore(key,m=manifest(key)) {
+  const folder=root+'/'+key+'/'+m.id
   const run=await dispatch('restore',key,await links(folder,m.revisions.length,false),m.digest)
   phase='confirm cache entry'
   assert(caches().some(c=>c.key===key))
   save(root+'/'+key+'/restore-'+run+'.json',{key,run,head,digest:m.digest})
   console.log('Verified',key,m.size)
 }
-async function main() {
-  assert(/^[\w.-]+\/[\w.-]+$/.test(repo) && root.startsWith('/') && !root.includes('..'))
+function retire(previous,before,folders,verified) {
+  phase='retire previous verified checkpoint'
   pin()
-  if(action==='restore') {assert(keyPattern.test(selection));return restore(selection)}
-  assert(action==='sync' && (!selection || keyPattern.test(selection)))
-  const inventory=list(root)
-  const jobs=caches().filter(c=>!selection || c.key===selection)
-  if(selection) assert.equal(jobs.length,1)
-  for(const item of jobs) {
-    const key=item.key
-    console.log('Checking',key)
-    const files=inventory.some(e=>e.path_display.endsWith('/'+key))?list(root+'/'+key):[]
-    if(!files.some(e=>e.path_display.endsWith('/manifest.json'))) await backup(item)
-    if(!files.some(e=>/\/restore-\d+\.json$/.test(e.path_display))) await restore(key)
+  assert.deepEqual(inventory(),folders)
+  assert.deepEqual(inspect(selection),verified)
+  assert.deepEqual(inspect(previous),before)
+  // Only this immutable, fully inventoried cache folder is disposable.
+  // Dropbox trash, never permanent removal. Reconcile a lost reply by readback.
+  try {call('dbxcli',['rm','--recursive',root+'/'+previous])} catch {}
+  folders.delete(previous)
+  assert.deepEqual(inventory(),folders)
+  assert.deepEqual(inspect(selection),verified)
+  console.log('Retired',previous)
+}
+async function sync() {
+  phase='select one successful build'
+  successfulBuild(selection)
+  const item=caches().find(c=>c.key===selection)
+  assert(item)
+  const folders=inventory(),others=[...folders.keys()].filter(k=>k!==selection)
+  assert(others.length<=1)
+  const [previous]=others
+  if(previous)assert(older(previous,selection))
+  const before=previous && inspect(previous)
+  if(before)assert(before.receipts.length)
+  if(!folders.has(selection)){
+    await backup(item)
+    const actual=inventory()
+    assert(actual.has(selection))
+    folders.set(selection,actual.get(selection))
+    assert.deepEqual(actual,folders)
   }
+  const candidate=inspect(selection)
+  // If both folders survived an earlier run, require live restore evidence
+  // again before retiring anything. A receipt alone is insufficient.
+  if(previous || !candidate.receipts.length)await restore(selection,candidate.m)
+  const verified=inspect(selection)
+  assert.deepEqual(verified.m,candidate.m)
+  assert(verified.receipts.length)
+  if(previous)retire(previous,before,folders,verified)
+}
+async function main() {
+  assert(/^[\w.-]+\/[\w.-]+$/.test(repo) && /^\/[^/]/.test(root))
+  assert(!root.split('/').slice(1).some(p=>!p || p==='.' || p==='..'))
+  assert(keyPattern.test(selection))
+  pin()
+  if(action==='restore')return restore(selection)
+  assert(action==='sync')
+  await sync()
 }
 main().catch(()=>{console.error(errors,phase);process.exitCode=1})
