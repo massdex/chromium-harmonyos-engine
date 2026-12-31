@@ -1,5 +1,6 @@
 // Node 24 on HarmonyOS. Drive the actual staged Chromium Settings header.
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
@@ -7,7 +8,7 @@ import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 function stageSettings() {
   const files=new Map()
   installShortcutEditor((path,hash,changes)=>{
-    if (!path.includes('/app_settings/')) return
+    if (!path.includes('/app_settings/') && !path.endsWith('/app_home_page_handler.cc')) return
     let body=readFileSync(process.argv[2]+'/'+path,'utf8')
     for(const [from,to] of changes) {
       assert.equal(body.split(from).length,2,path)
@@ -18,9 +19,53 @@ function stageSettings() {
   return files
 }
 
+// Compile the generated native guard itself with all six operation/host
+// combinations. Replace only the move of a Mojo callback with a value stub.
+// The SDK compiler reads stdin and emits neither a binary nor an object.
+function checkHostRequests(source) {
+  const method=source.split('void AppHomePageHandler::CreateStyledShortcut(')[1]
+  const part=method?.split('auto* host = ShortcutDialogHost::For(web_ui_->GetWebContents());')[1]
+  assert(part?.includes('base::DictValue choice;'))
+  const guard=part.split('base::DictValue choice;')[0].replace('std::move(callback)','callback')
+  const compiler=process.env.HMOS_CLT_HOME ?
+    process.env.HMOS_CLT_HOME+'/sdk/default/openharmony/native/llvm/bin/clang++' : 'clang++'
+  const input=`
+enum class Launch { kGrid, kInstall, kSettings };
+struct Host {
+  Launch mode;
+  constexpr Launch launch() const { return mode; }
+};
+struct Response {
+  bool accepted = true;
+  constexpr void Run(bool value) { accepted = value; }
+};
+constexpr bool accepts(Launch mode, bool edit) {
+  const Host window{mode};
+  const Host* host = mode == Launch::kGrid ? nullptr : &window;
+  Response callback;
+  auto request = [&] {
+    ${guard}
+    callback.Run(true);
+  };
+  request();
+  return callback.accepted;
+}
+static_assert(accepts(Launch::kGrid, false));
+static_assert(accepts(Launch::kGrid, true));
+static_assert(accepts(Launch::kInstall, false));
+static_assert(!accepts(Launch::kInstall, true), "install cannot rename");
+static_assert(accepts(Launch::kSettings, true));
+static_assert(!accepts(Launch::kSettings, false), "settings cannot create a pin");
+`
+  execFileSync(compiler,['-std=c++17','-x','c++','-nostdinc','-fsyntax-only','-'],{input})
+}
+
 /** Run the settings entry through the same Chromium element harness as Apps. */
 export async function checkSettings({component,mocks,events,app,picture}) {
   const files=stageSettings()
+  await test('Only matching browser-owned shortcut operations pass the native guard',()=>{
+    checkHostRequests(files.get('app_home_page_handler.cc'))
+  })
   const native=files.get('web_app_settings_ui.cc')
   await test('The settings host derives the app from the committed URL and guards the dialog',()=>{
     for(const token of ['GetLastCommittedURL()', 'GetAppIdFromAppSettingsUrl(url)',
