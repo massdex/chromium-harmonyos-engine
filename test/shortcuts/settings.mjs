@@ -8,7 +8,8 @@ import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 function stageSettings() {
   const files=new Map()
   installShortcutEditor((path,hash,changes)=>{
-    if (!path.includes('/app_settings/') && !path.endsWith('/app_home_page_handler.cc')) return
+    if (!path.includes('/app_settings/') && !path.endsWith('/app_management.mojom') &&
+        !path.endsWith('/app_home_page_handler.cc')) return
     let body=readFileSync(process.argv[2]+'/'+path,'utf8')
     for(const [from,to] of changes) {
       assert.equal(body.split(from).length,2,path)
@@ -69,12 +70,16 @@ export async function checkSettings({component,mocks,events,app,picture}) {
   const native=files.get('web_app_settings_ui.cc')
   await test('The settings host derives the app from the committed URL and guards the dialog',()=>{
     for(const token of ['GetLastCommittedURL()', 'GetAppIdFromAppSettingsUrl(url)',
-        'CanEditShortcut(profile, id)', 'args.size() == 2', 'id != CurrentApp()',
+        'CanEditShortcut(profile, id)', 'RequestAppearance(bool edit', 'id != CurrentApp()',
         'HasTransientUserActivation()', 'contents->GetTopLevelNativeWindow()',
-        'OnJavascriptDisallowed()', 'weak_.InvalidateWeakPtrs()', 'editing_ = true;']) {
+        'appearance_receiver_.reset()', 'weak_.InvalidateWeakPtrs()', 'editing_ = true;']) {
       assert(native.includes(token),token)
     }
-    assert(!native.includes('args[2]'))
+    assert.match(files.get('app_management.mojom'),
+      /interface LocalAppAppearance {[^}]*RequestAppearance\(bool edit\) => \(string value\);\s*};/)
+    assert.match(files.get('web_app_settings_ui.h'),/mojo::Receiver<app_management::mojom::LocalAppAppearance>/)
+    assert.doesNotMatch(files.get('app.ts'), /resources\/js\/cr\.js|sendWithPromise/)
+    assert.doesNotMatch(native, /AddMessageHandler\(|RegisterMessageCallback\(/)
     assert.equal(native.split('ShowSettingsShortcutDialog(').length,2)
     assert.match(files.get('app.html.ts'),/id="editApp"[^]*id="uninstall-button"/)
     assert.match(files.get('app.css'),/#appActions\s*{[^}]*flex-wrap: wrap/)
@@ -87,13 +92,13 @@ export async function checkSettings({component,mocks,events,app,picture}) {
   const callbackRouter={onAppChanged:listen,onAppRemoved:listen}
   const requests=[]
   let response='{}'
-  mocks['chrome://resources/js/cr.js']={sendWithPromise:(...args)=>{
-    requests.push(args)
-    return response
-  }}
   mocks['chrome://resources/js/assert.js']={assert}
   mocks['chrome://resources/js/load_time_data.js']={loadTimeData:{getBoolean:()=>false,getString:()=>''}}
   mocks['chrome://resources/cr_components/app_management/app_management.mojom-webui.js']={
+    LocalAppAppearance:{getRemote:()=>({requestAppearance:async(...args)=>{
+      requests.push(args)
+      return {value:await response}
+    }})},
     browserProxyFactory:{getInstance:()=>({handler,callbackRouter})}
   }
   mocks['chrome://resources/cr_components/app_management/util.js']={getAppIcon:()=>app.iconUrl}
@@ -108,14 +113,14 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     settings.isConnected=true
     settings.connectedCallback()
     await tick()
-    assert.deepEqual(requests,[['appAppearance','read']])
+    assert.deepEqual(requests,[[false]])
     assert.equal(settings.getTitle_(),app.name)
     assert.equal(edit(),settings.onEditClick_)
     let finish
     response=new Promise(resolve=>{finish=resolve})
     edit().call(settings)
     edit().call(settings)
-    assert.deepEqual(requests.slice(1),[['appAppearance','edit']])
+    assert.deepEqual(requests.slice(1),[[true]])
     assert(settings.editing_)
     finish(JSON.stringify({name:'My app',icon:picture.src}))
     await tick()

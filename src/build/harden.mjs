@@ -263,15 +263,14 @@ stage('chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc', 
   ...moveBefore(`  RegisterWebUIControllerInterfaceBinder<
       app_management::mojom::PageHandlerFactory, WebAppSettingsUI>(map);
 
-`, '  RegisterWebUIControllerInterfaceBinder<\n      history_sync_optin::mojom::PageHandlerFactory,')
+`, '  RegisterWebUIControllerInterfaceBinder<\n      history_sync_optin::mojom::PageHandlerFactory,'),
+  ['app_management::mojom::PageHandlerFactory, WebAppSettingsUI>(map);',
+   `app_management::mojom::PageHandlerFactory, WebAppSettingsUI>(map);
+#if BUILDFLAG(IS_OHOS)
+  RegisterWebUIControllerInterfaceBinder<
+      app_management::mojom::LocalAppAppearance, WebAppSettingsUI>(map);
+#endif`]
 ])
-
-// The port provides the host and the controller, but leaves their config
-// declaration behind two independent platform checks in the same header.
-const settingsGuard = '#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)'
-stage('chrome/browser/ui/webui/app_settings/web_app_settings_ui.h', 'be9929da997dd2d42c30ecc1a5ee5b8fb948791e4b8a10d12bea28e3243c5872',
-  ['#include "chrome/common/webui_url_constants.h"', 'class WebAppSettingsUI;'].map(line =>
-    [settingsGuard + '\n' + line, settingsGuard + ' || BUILDFLAG(IS_OHOS)\n' + line]))
 
 stage('chrome/browser/ui/webui/chrome_web_ui_configs.cc', 'e9d6a7f9822ad7bf395b89911d4294b3cedb52a63db41e6508f76df85bcf1829', [
   ...moveBefore('#include "chrome/browser/ui/webui/app_settings/web_app_settings_ui.h"\n',

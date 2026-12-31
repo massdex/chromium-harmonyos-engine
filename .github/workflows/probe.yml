@@ -430,7 +430,7 @@ jobs:
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
-          echo "533d3a5ac82749029d3e156a7306a42171ec090aa226c088beaa33083263d58f  changes/build/harden.mjs" | sha256sum -c -
+          echo "cc02a2c49813243e8408952b98ea960aaa767b4db7fe0b4eba20f304d1e676fd  changes/build/harden.mjs" | sha256sum -c -
           echo "91c9a9398f50b2aa63ff36c47cc9d16118ccb113d30fe612f35241d40f8fba6c  changes/build/adapter.mjs" | sha256sum -c -
           echo "ea296c486b66d448e9f3b7c7d6ce9f459f095682887eb067f56e318335234773  changes/build/window.mjs" | sha256sum -c -
           echo "b3193d10103dd738dcbbbc3ad77897183632a0e63c8e00a7a0f89c4775457185  changes/launcher/appearance.mjs" | sha256sum -c -
@@ -439,7 +439,7 @@ jobs:
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
           echo "4901928ce58332e22e19eba22a2732bac89951de7368e27799195e28fb16ae19  changes/shortcuts/appearance.mjs" | sha256sum -c -
           echo "2cf5ee7300fd92c46ebb0599cfe6020c70d71dc042d26e15d648ce6f5ab62560  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "844c8f2ee08a7c03a630254403df3f0d49981e4dc52ca1446dd5dea8b5245b50  changes/shortcuts/settings.mjs" | sha256sum -c -
+          echo "1956fbca0b3a06fff1c737973bbab332afcd0c6bccc6632cf36ee883ca158687  changes/shortcuts/settings.mjs" | sha256sum -c -
           echo "cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6  changes/shortcuts/shortcut_appearance.ts" | sha256sum -c -
           echo "d856a36984fc8f128488203ed88bb782266152d980a7919de4d8fc491de55bd6  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "c7cd9a8fa4cefa10e83f5af2313c83978d3860e03ae5ef9d27ecce3f79f4c0f5  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
