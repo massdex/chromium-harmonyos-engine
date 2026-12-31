@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-5b9b697cf8113aa80bd8ee6c755a019834a0d890-{0}-52843053348-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-919c0419b2e32f9edba02ec139b70a0368629998-{0}-52879357046-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -435,28 +435,16 @@ jobs:
           echo "ea296c486b66d448e9f3b7c7d6ce9f459f095682887eb067f56e318335234773  changes/build/window.mjs" | sha256sum -c -
           echo "b3193d10103dd738dcbbbc3ad77897183632a0e63c8e00a7a0f89c4775457185  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
-          echo "01c599bc96629330dfd0eb668fc3c9058468bec138f37dedbcc9588059cb30aa  changes/shortcuts/edit.mjs" | sha256sum -c -
+          echo "38eda59c33b908ad010fafaae2dfe90cd57454701f7cbcf345c785dd2198a3b6  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
           echo "4901928ce58332e22e19eba22a2732bac89951de7368e27799195e28fb16ae19  changes/shortcuts/appearance.mjs" | sha256sum -c -
-          echo "2cf5ee7300fd92c46ebb0599cfe6020c70d71dc042d26e15d648ce6f5ab62560  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "48bc4304b2e584a6bf58767d758e21efaceec20f6d60d752c50c5ebe87509622  changes/shortcuts/settings.mjs" | sha256sum -c -
+          echo "d2cf4357102f80ecc5dc99e56103e76e7de17312a5573f2e91786fa2d3c88088  changes/shortcuts/install.mjs" | sha256sum -c -
+          echo "232037f845fd353effd631ad0a7ac94be7a39e94e15e4e558f595fce25bae1ee  changes/shortcuts/settings.mjs" | sha256sum -c -
           echo "cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6  changes/shortcuts/shortcut_appearance.ts" | sha256sum -c -
-          echo "d856a36984fc8f128488203ed88bb782266152d980a7919de4d8fc491de55bd6  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
-          echo "c7cd9a8fa4cefa10e83f5af2313c83978d3860e03ae5ef9d27ecce3f79f4c0f5  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
+          echo "988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
+          echo "8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
           echo "3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
-          # The .14 checkpoint changed these three files. They are back to
-          # the port's originals. Invalidate their dependants after backdating.
-          (
-            cd src
-            sha256sum --check <<'RESTORED'
-          c9b1f5ccd2a4bac25cb3271aaaf1de3b93a43f04b15a1dc80f3655671fd6c0e0  chrome/browser/ui/views/frame/browser_frame_view_ohos.h
-          91caff2e432ed951a55e4293dd6c32574921c537fbd3dc8366beab5354edb440  ui/views/window/vector_icons/chrome_minimize.icon
-          ca147319d12dca6a1e41de72e9fc23602d05edb3fc7826a1864aff6cc6c3366d  ui/views/window/vector_icons/window_control_minimize_old.icon
-          RESTORED
-            touch -- chrome/browser/ui/views/frame/browser_frame_view_ohos.h \
-              ui/views/window/vector_icons/{chrome_minimize,window_control_minimize_old}.icon
-          )
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.
           head -20 edits.sha256 > original-edits.sha256

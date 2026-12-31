@@ -10,6 +10,7 @@ import {shortcutHost} from '../../src/shortcuts/install.mjs'
 import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 
 const ts=createRequire(import.meta.url)('typescript')
+const operation={kCreate:0,kSave:1,kReplace:2}
 const launch={kGrid:0,kInstall:1,kSettings:2}
 const app={name:'Test app',shortcutLaunch:launch.kGrid,id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
 const picture={src:'data:image/png;base64,QUJD',automatic:'transparent'}
@@ -28,8 +29,8 @@ const handler={
     if(request===requests.kDiscard) discarded.push(selection)
     return {preview:[pinned,JSON.stringify(draft),imported,''][request]}
   },
-  async createStyledShortcut(id,choice,edit) {
-    request=JSON.parse(JSON.stringify(edit))
+  async createStyledShortcut(id,choice,name,action) {
+    request={name,action}
     assert.equal(id,app.id)
     submitted=JSON.parse(JSON.stringify(choice))
     return {scheduled:permitted}
@@ -58,7 +59,7 @@ class Element {
   remove(){this.isConnected=false;this.disconnectedCallback()}
 }
 const mocks={
-  './app_home.mojom-webui.js':{browserProxyFactory:{getInstance:()=>({handler})},ShortcutPreview:requests,ShortcutLaunch:launch},
+  './app_home.mojom-webui.js':{browserProxyFactory:{getInstance:()=>({handler})},ShortcutPreview:requests,ShortcutLaunch:launch,ShortcutAction:operation},
   'chrome://resources/lit/v3_0/lit.rollup.js':{CrLitElement:Element,html:(parts,...values)=>({parts,values})},
   './shortcut_dialog.css.js':{getCss:()=>[]},
   '//resources/cr_elements/cr_button/cr_button.js':{},
@@ -112,7 +113,7 @@ assert.equal((await exports.pinnedShortcut(app.id)).name,'Inbox')
 let controls=await show()
 await controls.create.call(active)
 assert.deepEqual(submitted,style)
-assert.equal(request,null)
+assert.deepEqual(request,{name:app.name,action:operation.kCreate})
 assert.equal(count,1)
 controls=await show()
 imported=JSON.stringify({selection:7,picture})
@@ -152,7 +153,7 @@ function events(root, event) {
 
 controls=await show()
 events(active.render(),'change')[2].call(active,{target:{value:'2'}})
-const [colour,size]=events(active.render(),'input')
+const [,colour,size]=events(active.render(),'input')
 const clicks=events(active.render(),'click')
 clicks[1].call(active,{currentTarget:{value:'#202124'}})
 assert(JSON.stringify(active.render()).includes('"#202124",true'))
@@ -203,7 +204,7 @@ console.log('Apps dialog restores, imports, cancels, resets, rejects stale reque
   await edit.create.call(active) // Repeated Save cannot select the desktop action.
   assert.equal(prior,count)
   await local.call(active)
-  assert.deepEqual(request,{name:'收件箱 📬',replacePin:false})
+  assert.deepEqual(request,{name:'收件箱 📬',action:operation.kSave})
   assert.equal(count,prior+1)
   const next=await show(true)
   assert(!active.view().confirming)
@@ -218,7 +219,7 @@ console.log('Apps dialog restores, imports, cancels, resets, rejects stale reque
   assert.match(JSON.stringify(active.render()),/Could not save/)
   permitted=true
   await Promise.all([replace.call(active),replace.call(active)])
-  assert.deepEqual(request,{name:app.name,replacePin:true})
+  assert.deepEqual(request,{name:app.name,action:operation.kReplace})
   assert.equal(count,prior+2)
   const cancel=await show(true)
   await cancel.choose.call(active)
@@ -230,7 +231,7 @@ console.log('Apps dialog restores, imports, cancels, resets, rejects stale reque
   const localOnly=await show(true)
   assert.match(JSON.stringify(active.render()),/No desktop shortcut could be verified/)
   await localOnly.create.call(active)
-  assert.deepEqual(request,{name:'Old inbox',replacePin:false})
+  assert.deepEqual(request,{name:'Old inbox',action:operation.kSave})
   assert.equal(count,prior+3)
   delete draft.name
   delete draft.canReplace
@@ -349,13 +350,14 @@ await test('Only a browser-hosted editor fills its own window',async()=>{
 await test('Install host has no second close bar and matches the shared editor width',()=>{
   const css=readFileSync('src/shortcuts/shortcut_dialog.css','utf8')
   const width=Number(css.match(/--cr-dialog-width: min\((\d+)px/)[1])
-  const bounds=shortcutHost.match(/gfx::Size size\((\d+), (\d+)\)/)
+  const bounds=shortcutHost.match(/set_dialog_size\(gfx::Size\((\d+), (\d+)\)\)/)
   assert.equal(Number(bounds[1]),width)
-  assert(Number(bounds[2])<=width)
+  assert.doesNotMatch(shortcutHost,/size\.Enlarge/, 'Both hosts need the name and origin rows')
   // The pictured Apps dialog is 820 by 699 device pixels at this CSS width.
   const measured=Math.ceil(699*width/820)
   const colourRow=20+2*8+16 // cr-dialog line, swatch input padding and fieldset gap
-  assert.equal(Number(bounds[2]),measured+colourRow)
+  const nameRows=2*(20+6) // Label and site origin plus both gaps.
+  assert.equal(Number(bounds[2]),measured+colourRow+nameRows)
   assert.match(css,/cr-dialog\[hide-backdrop\]::part\(wrapper\)\s*\{[^}]*height:\s*100%/)
   assert.doesNotMatch(css,/::part\(body-container\)/,'Preserve Chromium scrolling')
   assert.match(shortcutHost,/set_show_close_button\(false\)/)
@@ -397,7 +399,7 @@ await test('App settings shares the editor, displays saved artwork and closes on
   await actions()[3].call(active)
   assert(active.view().confirming)
   await events(active.render(),'click').at(-2).call(active)
-  assert.deepEqual(request,{name:'Work',replacePin:true})
+  assert.deepEqual(request,{name:'Work',action:operation.kReplace})
   assert.equal(cancelled,closed+2)
   assert.deepEqual(broadcasts,[app.id])
   const grid=new AppListElement()
@@ -409,6 +411,45 @@ await test('App settings shares the editor, displays saved artwork and closes on
   assert.notEqual(grid.apps_[0],first)
   assert.equal(grid.apps_[0].id,first.id)
   delete draft.canReplace
+})
+
+await test('Apps Create and page installation submit a validated name with the artwork',async()=>{
+  const startUrl='https://mail.example/private/path'
+  draft.name='My saved title'
+  draft.canReplace=true
+  for(const mode of [launch.kGrid,launch.kInstall]){
+    const info={...app,startUrl,shortcutLaunch:mode}
+    if(mode===launch.kGrid){
+      exports.showShortcutDialog(info)
+      await new Promise(resolve=>setImmediate(resolve))
+    }else{
+      listing=[info]
+      await loadApps()
+    }
+    assert.equal(active.view().name,'My saved title')
+    assert.equal(active.view().origin,'https://mail.example')
+    assert(!active.view().canReplace)
+    const field=events(active.render(),'input')[0]
+    assert.equal(field,active.onNameInput)
+    const type=value=>field.call(active,{target:{value}})
+    const create=actions()[3]
+    request=undefined
+    for(const bad of ['   ','e'.repeat(256),'x\u202Etest','two\nlines']){
+      type(bad)
+      assert(active.view().invalid)
+      await create.call(active)
+      assert.equal(request,undefined)
+    }
+    actions()[1].call(active)
+    assert.equal(active.view().name,app.name)
+    type('  收件箱 📮  ')
+    await create.call(active)
+    assert.deepEqual(request,{name:'收件箱 📮',action:operation.kCreate})
+    assert.equal(submitted.original,true)
+    assert(!active.isConnected)
+  }
+  delete draft.canReplace
+  delete draft.name
 })
 
 await checkSettings({component,mocks,events,app,picture})

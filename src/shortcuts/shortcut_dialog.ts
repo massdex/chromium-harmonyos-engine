@@ -7,7 +7,7 @@ import type {CrDialogElement} from '//resources/cr_elements/cr_dialog/cr_dialog.
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {AppInfo, ShortcutStyle} from './app_home.mojom-webui.js';
-import {browserProxyFactory, ShortcutLaunch, ShortcutPreview} from './app_home.mojom-webui.js';
+import {browserProxyFactory, ShortcutAction, ShortcutLaunch, ShortcutPreview} from './app_home.mojom-webui.js';
 import {editLabel, parseAppearance, png} from './shortcut_appearance.js';
 import {getCss} from './shortcut_dialog.css.js';
 import {getHtml} from './shortcut_dialog.html.js';
@@ -36,7 +36,7 @@ const text = {
   size: 'Icon size',
   cancel: 'Cancel',
   create: 'Create',
-  note: 'After you approve the desktop shortcut, Apps will use this icon.',
+  note: 'After you approve the desktop shortcut, Apps will use this name and icon.',
   opaque: 'This picture already has a solid background. Try a transparent PNG.',
   invalid: 'Enter a six-digit colour such as #255BB5.',
   readError: 'Could not load the icon. Close this dialog and try again.',
@@ -224,9 +224,9 @@ export class ShortcutDialogElement extends CrLitElement {
   }
 
   private validName_(): boolean {
-    return !this.editing || (!!this.label.trim() && this.label.length <= nameLimit &&
+    return !!this.label.trim() && this.label.length <= nameLimit &&
         !Array.from(this.label).some(c => c.charCodeAt(0) < 32) &&
-        !/[\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(this.label));
+        !/[\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(this.label);
   }
 
   async onCreateClick() {
@@ -274,11 +274,11 @@ export class ShortcutDialogElement extends CrLitElement {
     this.submitted = true;
     try {
       this.requestUpdate();
+      const action = this.editing ?
+          (replacePin ? ShortcutAction.kReplace : ShortcutAction.kSave) :
+          ShortcutAction.kCreate;
       const {scheduled} = await handler().createStyledShortcut(
-          this.app.id, this.choice, this.editing ? {
-            name: this.label.trim(),
-            replacePin,
-          } : null);
+          this.app.id, this.choice, this.label.trim(), action);
       if (!scheduled) {
         throw new Error(text.pinError);
       }
@@ -347,7 +347,7 @@ export class ShortcutDialogElement extends CrLitElement {
       title: this.confirming ? text.question : this.editing ? editLabel : text.title,
       button: this.editing ? text.save : text.create,
       name: this.label,
-      origin: this.editing && this.app.startUrl ? new URL(this.app.startUrl).origin : '',
+      origin: this.app.startUrl ? new URL(this.app.startUrl).origin : '',
       canReplace: this.editing && !!this.draft?.canReplace,
       confirming: this.confirming,
       mode: s.background,

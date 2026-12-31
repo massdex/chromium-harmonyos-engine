@@ -56,9 +56,6 @@ for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
   assert(workflow.includes(sum + '  changes/' + file),file)
 }
 assert(workflow.indexOf('node ../changes/build/harden.mjs') > workflow.indexOf('touch -d @'))
-assert(workflow.indexOf('touch -- chrome/browser/ui/views/frame/browser_frame_view_ohos.h') >
-       workflow.indexOf('node ../changes/build/harden.mjs'))
-assert(workflow.includes('ui/views/window/vector_icons/{chrome_minimize,window_control_minimize_old}.icon'))
 console.log('# Native build entry\n\nRun harden.mjs once in a clean patched source tree.\n')
 for (const name of ['adapter','window']) {
   const comment = /\/\*\* (.+) \*\/\nexport function (\w+)/
@@ -111,10 +108,10 @@ assert.deepEqual(check.trim().split('\n'),[
   '6670a342532474f62bdf383b558bf1c57c518a6e08ff205404499f0dafe77e51 chrome/browser/web_applications/os_integration/web_app_shortcut.cc',
   'a58268179fce1ca40182830289f09b4fd702c7b9bcff6e0b0e5142c4dd02299a components/safe_browsing/core/browser/db/sb_protocol_manager_util.cc',
   'f28d3201e5e833af5407734bc37ba6d7f6fdbb90240b791d3408a856361386c4 chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.cc',
-  'b61c4418ae8dc0b05aae5f58db3092b8ff519db284ef6ba003a3477740616120 chrome/browser/ui/webui/app_home/app_home.mojom',
-  '99ac2691f533285ea21bcad4839c47dc39225433c436798185ae1f376127dea2 chrome/browser/ui/webui/app_home/app_home_page_handler.h',
+  '7f3af79088927d61d25db8de6ca21767f26a08808e942ef4f79cc8784a497f5c chrome/browser/ui/webui/app_home/app_home.mojom',
+  '31142c1a394d34d9d6cfc245e2da65bdb4415aab3ae958e7a663dc73d150508b chrome/browser/ui/webui/app_home/app_home_page_handler.h',
   '23d0cf7d6b7399a88598a2ee0786200da1316947896c935214fa073185623a2a chrome/browser/ui/webui/app_home/BUILD.gn',
-  '512a3ad9191979fcd9b64b774ed4285d8b399dbd23840d1eac4b3d6af04c2082 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
+  'a69aa77519db96447b7c63186147d875584c0fdede846f1cd6d9aeb686409481 chrome/browser/ui/webui/app_home/app_home_page_handler.cc',
   '23a5bb719c205bd4103a49037ad8152f0ef98933ceb8accfa9e7e88bd7bde95b chrome/browser/resources/app_home/app_item.html.ts',
   'a9ff73b02ca15aa5d41f4e1fdc2550617784a47019fd08713fbdf551f086ef7c chrome/browser/resources/app_home/app_item.ts',
   'cb17a911945a998302750c67e6fb927c6dab430fae312aad36c7309c40405fd8 chrome/browser/resources/app_home/BUILD.gn',
@@ -123,7 +120,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'e8b647f65b1049d8b21cda103cdf7281d0fb37f7765ee66c6d31ed1ff3c41fbe chrome/browser/ui/webui/app_settings/web_app_settings_ui.cc',
   'a58ccd0d9370c54efc85c3f6ab40fb82ab3968695e2ce9bffb36a7fc50f0d232 chrome/browser/resources/app_settings/BUILD.gn',
   '7f576b24fa9a3c5284275e8652312a222c4505ad056890803408eb2ce696be33 chrome/browser/resources/app_settings/app.ts',
-  '3e22eac56cfe98d84e9f2817bf413435c4b9ffe91de107f82195d3548b6c8c2d chrome/browser/resources/app_settings/app.html.ts',
+  '2affd9edf91e9a0303f16c56f5e2d51c8472b784e58e7a744d5594d8575d6ffd chrome/browser/resources/app_settings/app.html.ts',
   'f0c52e20e90926f6e3046b368868c862bd0b89190395850c98f790ff49533c9f chrome/browser/resources/app_settings/app.css',
   '1f96c5eec751fba77f048600175eac0898e270567df602896870b4d7221ee4bc chrome/browser/web_applications/os_integration/os_integration_sub_manager.h',
   '5714d74d2b379ce6960a84471ee571d96808b6456fa9049b09aa82186959907e chrome/browser/web_applications/os_integration/web_app_shortcut.h',
@@ -142,8 +139,8 @@ assert.deepEqual(check.trim().split('\n'),[
   'dd262f989c4573aad2cf6eee1ad900a0e7ccee667dd92d7ae5eed8f0f65071ab chrome/browser/resources/settings/appearance_page/appearance_page.html.ts',
   '2ca6f8ff23c6425d5fbdf16e73a1f026e88c8bb519fcde9ba439b0bf4596eab0 chrome/browser/resources/settings/appearance_page/appearance_page.css',
   'cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6 chrome/browser/resources/app_home/shortcut_appearance.ts',
-  'd856a36984fc8f128488203ed88bb782266152d980a7919de4d8fc491de55bd6 chrome/browser/resources/app_home/shortcut_dialog.ts',
-  'c7cd9a8fa4cefa10e83f5af2313c83978d3860e03ae5ef9d27ecce3f79f4c0f5 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
+  '988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e chrome/browser/resources/app_home/shortcut_dialog.ts',
+  '8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069 chrome/browser/resources/app_home/shortcut_dialog.html.ts',
   '3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06 chrome/browser/resources/app_home/shortcut_dialog.css',
   'cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6 chrome/browser/resources/app_settings/shortcut_appearance.ts'
 ])

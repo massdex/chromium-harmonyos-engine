@@ -180,6 +180,8 @@ import {createDummyApp} from`],
   ])
   stage(ui + 'app.html.ts', '18e45eb90b7c66576f2602dc9e75da1d8293138282b896dc4dd6bad4573e3735', [
     ['${this.iconUrl_}', '${this.local_?.icon || this.iconUrl_}'],
+    ['class="permission-card-row" .app="${this.app_}" .apps="${this.apps_}"',
+     'class="permission-card-row" .app="${this.local_?.name ? {...this.app_, title: this.local_.name} : this.app_}" .apps="${this.apps_}"'],
     ['    <app-management-uninstall-button', `    <div id="appActions">
       \${this.editable_ ? html\`
         <cr-button id="editApp" ?disabled="\${this.editing_}"

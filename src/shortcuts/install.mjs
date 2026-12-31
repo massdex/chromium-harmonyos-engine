@@ -26,13 +26,9 @@ class ShortcutDialogHost final : public ui::WebDialogDelegate {
     // Cancel and Escape both release the pending request.
     set_show_close_button(false);
     set_can_resize(false);
-    // Edit adds a label and origin (two 20 DIP lines with two 6 DIP
-    // gaps) around its input. Keep the install footprint unchanged.
-    gfx::Size size(456, 441);
-    if (launch == Launch::kSettings) {
-      size.Enlarge(0, 2 * (20 + 6));
-    }
-    set_dialog_size(size);
+    // Both hosts show the name and origin (two 20 DIP lines and two
+    // 6 DIP gaps), adding 52 DIP to the 441 DIP icon editor.
+    set_dialog_size(gfx::Size(456, 493));
     set_can_close(true);
     set_can_download(false);
     set_allow_default_context_menu(false);

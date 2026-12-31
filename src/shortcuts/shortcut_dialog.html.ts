@@ -12,13 +12,12 @@ export function getHtml(
       <div slot="title">${view.title}</div>
       <div slot="body">
         <div class="row" ?hidden="${view.confirming}">
-          ${view.editing ? html`
-            <label class="edit-name">
-              ${view.text.name}
-              <input type="text" maxlength="${view.text.nameLimit}" dir="auto" .value="${view.name}"
-                  ?disabled="${view.busy}" @input="${this.onNameInput}">
-              <span class="origin" dir="ltr">${view.origin}</span>
-            </label>` : html`<span class="name" dir="auto">${view.name}</span>`}
+          <label class="edit-name">
+            ${view.text.name}
+            <input type="text" maxlength="${view.text.nameLimit}" dir="auto" .value="${view.name}"
+                ?disabled="${view.busy}" @input="${this.onNameInput}">
+            <span class="origin" dir="ltr">${view.origin}</span>
+          </label>
           <cr-button ?disabled="${view.busy}" @click="${this.onChooseClick}">
             ${view.text.choose}
           </cr-button>

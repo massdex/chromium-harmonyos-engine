@@ -30,9 +30,12 @@ enum ShortcutPreview {
   kDiscard,
 };
 
-struct AppEdit {
-  string name;
-  bool replace_pin;
+// An alias can accompany any action. Only an explicit replacement can
+// remove a shortcut, and only after a second ownership check in the shell.
+enum ShortcutAction {
+  kCreate,
+  kSave,
+  kReplace,
 };
 
 struct ShortcutStyle {
@@ -47,7 +50,8 @@ struct ShortcutStyle {
 interface PageHandler {
   GetShortcutPreview(string app_id, ShortcutPreview request, uint32 selection)
       => (string preview);
-  CreateStyledShortcut(string app_id, ShortcutStyle style, AppEdit? edit)
+  CreateStyledShortcut(string app_id, ShortcutStyle style, string name,
+                       ShortcutAction action)
       => (bool scheduled);
   CloseShortcutDialog();`]
   ])
@@ -60,7 +64,8 @@ interface PageHandler {
                           GetShortcutPreviewCallback callback) override;
   void CreateStyledShortcut(const std::string& app_id,
                             app_home::mojom::ShortcutStylePtr style,
-                            app_home::mojom::AppEditPtr edit,
+                            const std::string& name,
+                            app_home::mojom::ShortcutAction action,
                             CreateStyledShortcutCallback callback) override;
   void AppEdited(const std::string& app_id,
                  CreateStyledShortcutCallback callback,
@@ -218,16 +223,19 @@ void AppHomePageHandler::GetShortcutPreview(
 void AppHomePageHandler::CreateStyledShortcut(
     const std::string& app_id,
     app_home::mojom::ShortcutStylePtr style,
-    app_home::mojom::AppEditPtr edit,
+    const std::string& name,
+    app_home::mojom::ShortcutAction action,
     CreateStyledShortcutCallback callback) {
-  if (!CanEditShortcut(app_id) ||
+  if (!CanEditShortcut(app_id) || !ValidAppName(name) ||
       !web_ui_->GetWebContents()->GetPrimaryMainFrame()
            ->HasTransientUserActivation()) {
     std::move(callback).Run(false);
     return;
   }
   auto* host = ShortcutDialogHost::For(web_ui_->GetWebContents());
-  if (host && (host->launch() == Launch::kSettings) != static_cast<bool>(edit)) {
+  using Action = app_home::mojom::ShortcutAction;
+  const bool editing = action != Action::kCreate;
+  if (host && (host->launch() == Launch::kSettings) != editing) {
     std::move(callback).Run(false);
     return;
   }
@@ -237,15 +245,21 @@ void AppHomePageHandler::CreateStyledShortcut(
   choice.Set("side", static_cast<int>(style->side));
   choice.Set("original", style->original);
   choice.Set("selection", static_cast<double>(style->selection));
-  if (edit) {
-    if (!ValidAppName(edit->name)) {
-      std::move(callback).Run(false);
-      return;
-    }
-    const auto& registrar = web_app_provider_->registrar_unsafe();
-    const auto original = registrar.GetAppShortName(app_id);
-    choice.Set("name", edit->name == original ? "" : edit->name);
-    choice.Set("replacePin", edit->replace_pin);
+  const auto& registrar = web_app_provider_->registrar_unsafe();
+  const auto original = registrar.GetAppShortName(app_id);
+  choice.Set("name", name == original ? "" : name);
+  if (host && !editing) {
+    std::move(callback).Run(true);
+    host->OnDialogCloseFromWebUI(base::WriteJson(choice).value());
+    return;
+  }
+  // After the shell finishes, both grid actions read the saved appearance.
+  // This also leaves open windows unchanged if the user refuses the pin.
+  auto refreshed = base::BindOnce(&AppHomePageHandler::AppEdited,
+                                  weak_ptr_factory_.GetWeakPtr(), app_id,
+                                  std::move(callback));
+  if (editing) {
+    choice.Set("replacePin", action == Action::kReplace);
     const bool window = registrar.AppMatches(
         app_id, web_app::WebAppFilter::OpensInDedicatedWindow());
     ohos::adapter::DesktopShortcut shortcut{
@@ -254,25 +268,16 @@ void AppHomePageHandler::CreateStyledShortcut(
     using ohos::adapter::WebAppAdapter;
     WebAppAdapter::GetInstance().EditApp(
         shortcut, WebAppAdapter::ReplyOnce<bool>(
-                      base::BindPostTaskToCurrentDefault(base::BindOnce(
-                          &AppHomePageHandler::AppEdited,
-                          weak_ptr_factory_.GetWeakPtr(), app_id,
-                          std::move(callback)))));
-    return;
-  }
-  auto selection = base::WriteJson(choice).value();
-  if (host) {
-    std::move(callback).Run(true);
-    host->OnDialogCloseFromWebUI(selection);
+                      base::BindPostTaskToCurrentDefault(std::move(refreshed))));
     return;
   }
   web_app::ShortcutLocations locations;
   locations.on_desktop = true;
   auto options = web_app::ConvertShortcutLocationsToSynchronizeOptions(
       locations, web_app::SHORTCUT_CREATION_BY_USER);
-  options.shortcut_style = std::move(selection);
+  options.shortcut_style = base::WriteJson(choice).value();
   web_app_provider_->scheduler().SynchronizeOsIntegration(
-      app_id, base::BindOnce(std::move(callback), true), std::move(options),
+      app_id, base::BindOnce(std::move(refreshed), true), std::move(options),
       /*upgrade_to_fully_installed_if_installed=*/true);
 }
 

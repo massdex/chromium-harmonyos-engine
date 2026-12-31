@@ -20,7 +20,7 @@ function stageSettings() {
   return files
 }
 
-// Compile the generated native guard itself with all six operation/host
+// Compile the generated native guard with all nine operation/host
 // combinations. Replace only the move of a Mojo callback with a value stub.
 // The SDK compiler reads stdin and emits neither a binary nor an object.
 function checkHostRequests(source) {
@@ -32,6 +32,8 @@ function checkHostRequests(source) {
     process.env.HMOS_CLT_HOME+'/sdk/default/openharmony/native/llvm/bin/clang++' : 'clang++'
   const input=`
 enum class Launch { kGrid, kInstall, kSettings };
+namespace app_home::mojom { enum class ShortcutAction { kCreate, kSave, kReplace }; }
+using Action = app_home::mojom::ShortcutAction;
 struct Host {
   Launch mode;
   constexpr Launch launch() const { return mode; }
@@ -40,7 +42,7 @@ struct Response {
   bool accepted = true;
   constexpr void Run(bool value) { accepted = value; }
 };
-constexpr bool accepts(Launch mode, bool edit) {
+constexpr bool accepts(Launch mode, Action action) {
   const Host window{mode};
   const Host* host = mode == Launch::kGrid ? nullptr : &window;
   Response callback;
@@ -51,12 +53,15 @@ constexpr bool accepts(Launch mode, bool edit) {
   request();
   return callback.accepted;
 }
-static_assert(accepts(Launch::kGrid, false));
-static_assert(accepts(Launch::kGrid, true));
-static_assert(accepts(Launch::kInstall, false));
-static_assert(!accepts(Launch::kInstall, true), "install cannot rename");
-static_assert(accepts(Launch::kSettings, true));
-static_assert(!accepts(Launch::kSettings, false), "settings cannot create a pin");
+static_assert(accepts(Launch::kGrid, Action::kCreate));
+static_assert(accepts(Launch::kGrid, Action::kSave));
+static_assert(accepts(Launch::kGrid, Action::kReplace));
+static_assert(accepts(Launch::kInstall, Action::kCreate));
+static_assert(!accepts(Launch::kInstall, Action::kSave));
+static_assert(!accepts(Launch::kInstall, Action::kReplace));
+static_assert(!accepts(Launch::kSettings, Action::kCreate));
+static_assert(accepts(Launch::kSettings, Action::kSave));
+static_assert(accepts(Launch::kSettings, Action::kReplace));
 `
   execFileSync(compiler,['-std=c++17','-x','c++','-nostdinc','-fsyntax-only','-'],{input})
 }
@@ -66,6 +71,17 @@ export async function checkSettings({component,mocks,events,app,picture}) {
   const files=stageSettings()
   await test('Only matching browser-owned shortcut operations pass the native guard',()=>{
     checkHostRequests(files.get('app_home_page_handler.cc'))
+  })
+  await test('Creation and editing use the same verified app name and refresh saved appearance',()=>{
+    const handler=files.get('app_home_page_handler.cc')
+    const body=handler.split('void AppHomePageHandler::CreateStyledShortcut(')[1]
+        .split('void AppHomePageHandler::AppEdited(')[0].replace(/\s+/g,' ')
+    assert(body.includes('if (!CanEditShortcut(app_id) || !ValidAppName(name) ||'))
+    assert(body.includes('choice.Set("name", name == original ? "" : name); if (host && !editing)'))
+    assert(body.includes('if (editing) { choice.Set("replacePin", action == Action::kReplace);'))
+    assert(body.includes('auto refreshed = base::BindOnce(&AppHomePageHandler::AppEdited,'))
+    assert(body.includes('base::BindPostTaskToCurrentDefault(std::move(refreshed))'))
+    assert(body.includes('SynchronizeOsIntegration( app_id, base::BindOnce(std::move(refreshed), true)'))
   })
   const native=files.get('web_app_settings_ui.cc')
   await test('The settings host derives the app from the committed URL and guards the dialog',()=>{
@@ -136,7 +152,13 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     finish(JSON.stringify({name:'My app',icon:picture.src}))
     await tick()
     assert.equal(settings.getTitle_(),'My app')
-    assert(settings.render().values.includes(picture.src))
+    const view=settings.render()
+    assert(view.values.includes(picture.src))
+    const index=view.parts.findIndex(part=>part.includes('id="supportedLinksOption"'))
+    assert(index>=0)
+    assert.equal(view.values[index].title,'My app')
+    assert.equal(view.values[index].id,app.id)
+    assert.equal(settings.app_.title,app.name,'The managed record remains unmodified')
     assert(!settings.editing_)
   })
   await test('A late settings reply cannot overwrite a newer appearance for the same app',async()=>{

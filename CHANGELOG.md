@@ -6,7 +6,10 @@
 
 ### Added
 
-- Support a dock command for a new incognito window and use Chromium’s caption buttons in the compact desktop web app toolbar.
+- Use one name and picture editor for direct installs, Create shortcut and Edit. Display the saved name in the Settings link choice too.
+- Open Edit from Apps or App settings. Allow local edits with an optional desktop update, preserving the app identity and origin.
+- Show the app icon in the compact title bar. Keep HarmonyOS window controls and their hover menu. Leave Uninstall in the app menu.
+- Support a dock command for a new incognito window.
 - Choose a packaged browser icon in Appearance and verify the operating system selection.
 - Combine the desktop icon preview and shortcut action in a Chromium dialog for locally installed, user-controlled web apps. Read back only the confirmed icon in Apps.
 - Measure a pinned Chromium checkout and verify native SDK linking on the hosted runner.
