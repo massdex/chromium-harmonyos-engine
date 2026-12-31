@@ -17,7 +17,8 @@ function patchHandler(stage) {
   stage(handler+'appearance_handler.cc', 'be61f629b2afd796f72c29ee54ce534f2cb9fb54844ce14a884b453c762c708b', [
     ['#include "base/check.h"', `#include <utility>
 
-#include "base/check.h"
+#include "base/check.h"`],
+    ['#include "base/functional/bind.h"', `#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/task/bind_post_task.h"`],
     ['#include "content/public/browser/web_ui.h"', `#include "content/public/browser/render_frame_host.h"
@@ -50,11 +51,12 @@ void AppearanceHandler::HandleLauncherIcon(const base::ListValue& args) {
     return;
   }
   using ohos::adapter::WebAppAdapter;
+  auto reply = base::BindOnce(&AppearanceHandler::OnLauncherIcon,
+                              weak_ptr_factory_.GetWeakPtr(),
+                              args[0].GetString());
   WebAppAdapter::GetInstance().LauncherIcon(
-      *name, WebAppAdapter::ReplyOnce(base::BindPostTaskToCurrentDefault(
-                 base::BindOnce(
-                     &AppearanceHandler::OnLauncherIcon, weak_ptr_factory_.GetWeakPtr(),
-                     args[0].GetString()))));
+      *name, WebAppAdapter::ReplyOnce(
+                 base::BindPostTaskToCurrentDefault(std::move(reply))));
 }
 
 void AppearanceHandler::OnLauncherIcon(const std::string& callback_id,
@@ -91,7 +93,12 @@ function patchState(stage, choices) {
     ['  protected onCustomizeToolbarClick_() {',
      `  protected onLauncherIconClick_(event: Event) {
     const button = event.currentTarget as HTMLElement;
-    void this.launcher_.choose(button.dataset['icon']!);
+    this.launcher_.choose(button.dataset['icon']!);
+  }
+
+  protected onLauncherColourChange_(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    this.launcher_.mix(Number(input.dataset['part']), Number(input.value));
   }
 
   protected onCustomizeToolbarClick_() {`],
@@ -115,22 +122,53 @@ export function installLauncherSettings(stage, choices) {
         <div id="launcherIconTitle">\${this.launcher_.labels.title}</div>
         <div class="secondary">\${this.launcher_.labels.scope}</div>
       </div>
-      <div id="launcherChoices" role="group" aria-labelledby="launcherIconTitle">
-        \${this.launcher_.icons.map(icon => html\`
-          <cr-button ?disabled="\${this.launcher_.busy}"
-              aria-pressed="\${this.launcher_.selected === icon.name}"
-              data-icon="\${icon.name}" @click="\${this.onLauncherIconClick_}">
-            <img slot="prefix-icon" src="\${icon.src}" alt="">
-            \${icon.label}
+      \${this.launcher_.draft && !this.launcher_.error ? html\`
+        <div id="launcherChoices" role="group" aria-labelledby="launcherIconTitle">
+          \${this.launcher_.icons.map(icon => html\`
+            <cr-button ?disabled="\${this.launcher_.busy}"
+                aria-pressed="\${this.launcher_.draft === icon.code}"
+                data-icon="\${icon.name}" @click="\${this.onLauncherIconClick_}">
+              <img slot="prefix-icon" src="\${icon.src}" alt="">
+              \${icon.label}
+            </cr-button>
+          \`)}
+        </div>
+        <div id="launcherMixer" role="group"
+            aria-label="\${this.launcher_.labels.mix}">
+          \${this.launcher_.parts.map(part => html\`
+            <div role="radiogroup" aria-label="\${part.label}">
+              <div class="secondary">\${part.label}</div>
+              \${part.options.map((option, digit) => html\`
+                <label title="\${option.label}">
+                  <input type="radio" name="launcher-\${part.index}"
+                      data-part="\${part.index}" value="\${digit}"
+                      aria-label="\${option.label}"
+                      .checked="\${this.launcher_.draft[part.index] === String(digit)}"
+                      ?disabled="\${this.launcher_.busy}"
+                      @change="\${this.onLauncherColourChange_}">
+                  <img src="\${option.src}" alt="">
+                </label>
+              \`)}
+            </div>
+          \`)}
+        </div>
+        <div id="launcherPreview">
+          <img src="\${this.launcher_.preview}" alt="">
+          <span role="status" class="secondary">
+            \${this.launcher_.pending ? this.launcher_.labels.preview :
+                this.launcher_.labels.current}
+            \${this.launcher_.unchanged ? this.launcher_.labels.unchanged : ''}
+          </span>
+          <cr-button class="action-button" @click="\${this.launcher_.apply}"
+              ?disabled="\${this.launcher_.busy || !this.launcher_.pending}">
+            \${this.launcher_.labels.apply}
           </cr-button>
-        \`)}
-      </div>
-      <div class="secondary" role="status" ?hidden="\${!this.launcher_.unchanged}">
-        \${this.launcher_.labels.unchanged}
-      </div>
+        </div>
+      \` : ''}
       <div id="launcherError" role="status" ?hidden="\${!this.launcher_.error}">
         \${this.launcher_.labels.unavailable}
-        <cr-button @click="\${this.launcher_.refresh}">
+        <cr-button @click="\${this.launcher_.refresh}"
+            ?disabled="\${this.launcher_.busy}">
           \${this.launcher_.labels.refresh}
         </cr-button>
       </div>
@@ -149,14 +187,65 @@ export function installLauncherSettings(stage, choices) {
   flex-basis: auto;
 }
 
-#launcherIconRow [role=status] {
+#launcherMixer,
+#launcherPreview,
+#launcherError {
   flex-basis: 100%;
 }
 
+#launcherMixer,
+#launcherPreview,
 #launcherChoices {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+#launcherMixer {
+  gap: 16px;
+}
+
+#launcherMixer label {
+  display: inline-flex;
+  padding: 5px;
+  position: relative;
+}
+
+/* Keep the native radio focus and arrow-key behaviour. */
+#launcherMixer input {
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+}
+
+#launcherMixer img {
+  border: 1px solid var(--cr-secondary-text-color);
+  border-radius: 50%;
+  height: 20px;
+  width: 20px;
+}
+
+#launcherMixer input:checked + img {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+#launcherMixer label:focus-within {
+  outline: 2px solid var(--cr-focus-outline-color);
+}
+
+#launcherPreview {
+  align-items: center;
+}
+
+#launcherPreview img {
+  height: 64px;
+  width: 64px;
+}
+
+#launcherPreview cr-button {
+  margin-inline-start: auto;
 }
 
 #launcherChoices img {
