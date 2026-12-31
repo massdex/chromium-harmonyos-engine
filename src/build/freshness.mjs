@@ -1,11 +1,14 @@
-// POSIX, Node 24.2+ with built-in fetch. Read-only, no shell tools.
+// POSIX, Node 24.2+ with node:https. Read-only, no shell tools.
 import {createReadStream} from 'node:fs'
+import https from 'node:https'
 import {basename, dirname, join} from 'node:path'
+import {Readable} from 'node:stream'
 
 const workflow = new URL('../../.github/workflows/probe.yml', import.meta.url)
 const channel = 'chrome/platforms/linux/channels/stable/versions/'
 const endpoint = 'https://versionhistory.googleapis.com/v1/' + channel +
     'all/releases?filter=endtime=none,fraction%3E0'
+const requestHeaders = {'Cache-Control': 'no-cache, no-store', 'Accept-Encoding': 'identity'}
 const probeTimeout = 60_000 // Same deadline as the public access probes in probe.yml.
 const maxBytes = 1024 ** 2 // Match vault's execFileSync default for metadata.
 const commit = /^[a-f0-9]{40}$/
@@ -27,7 +30,7 @@ const messages = {
   limit: 'Metadata exceeds the read limit.',
 }
 
-// Bound the decoded HTTP body too, even for compressed or chunked responses.
+// Count bytes as they arrive, including responses without Content-Length.
 async function readText(stream) {
   const chunks = []
   let size = 0
@@ -89,6 +92,23 @@ function latestRelease({releases, nextPageToken}, now) {
   return highest
 }
 
+// Node's fetch can require WebAssembly under --jitless. Keep the injectable
+// response contract without invoking fetch or its Response constructor.
+function requestRelease(url, {signal}) {
+  return new Promise((resolve, reject) => {
+    const options = {signal, headers: requestHeaders, agent: false, joinDuplicateHeaders: true}
+    https.get(url, options, response => {
+      // Preserve byte-based backpressure when adapting the incoming stream.
+      const strategy = new ByteLengthQueuingStrategy({highWaterMark: response.readableHighWaterMark})
+      resolve({
+        status: response.statusCode,
+        headers: {get: name => response.headers[name] ?? null},
+        body: Readable.toWeb(response, {strategy}),
+      })
+    }).on('error', reject)
+  })
+}
+
 async function linuxStable({request, now, signal}) {
   const sent = now()
   const response = await request(endpoint, {
@@ -143,7 +163,7 @@ function checkpointStatus(installed, {key, build, run}, receipt, manifest) {
 
 /** Compare the workflow pin with Linux Stable and a local restore receipt with the installed build. */
 export async function checkFreshness(installed, path,
-    {open = createReadStream, request = fetch, now = Date.now, signal} = {}) {
+    {open = createReadStream, request = requestRelease, now = Date.now, signal} = {}) {
   const deadline = AbortSignal.timeout(probeTimeout)
   const io = {open, request, now, signal: signal ? AbortSignal.any([signal, deadline]) : deadline}
   const engine = engineStatus(io).catch(() => ({ok: false, message: messages.invalidPin}))
