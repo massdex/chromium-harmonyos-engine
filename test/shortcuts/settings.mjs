@@ -1,5 +1,6 @@
 // Node 24 on HarmonyOS. Drive the actual staged Chromium Settings header.
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
@@ -12,6 +13,7 @@ function stageSettings() {
         !path.endsWith('/app_home_page_handler.cc') && !path.includes('/web_app_menu_model.') &&
         !path.endsWith('/action_app_menu_manager.cc')) return
     let body=readFileSync(process.argv[2]+'/'+path,'utf8')
+    assert.equal(createHash('sha256').update(body).digest('hex'),hash,path)
     for(const [from,to] of changes) {
       assert.equal(body.split(from).length,2,path)
       body=body.replace(from,()=>to)
@@ -234,10 +236,11 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     assert.equal(settings.app_.title,app.name,'The managed record remains unmodified')
     assert(!settings.editing_)
   })
-  await test('A late settings reply cannot overwrite a newer appearance for the same app',async()=>{
+  await test('A late read cannot overwrite the current appearance or release a busy editor',async()=>{
     const page=new AppElement()
-    let release
-    response=new Promise(resolve=>{release=resolve})
+    const start=requests.length
+    const read=Promise.withResolvers()
+    response=read.promise
     page.isConnected=true
     page.connectedCallback()
     await tick()
@@ -247,11 +250,23 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     page.connectedCallback()
     await tick()
     assert.equal(page.getTitle_(),'Latest')
-    release(JSON.stringify({name:'Previous'}))
+    const dialog=Promise.withResolvers()
+    response=dialog.promise
+    page.onEditClick_()
+    assert.deepEqual(requests.slice(start),[[false],[false],[true]])
+    assert(page.editing_)
+    read.resolve(JSON.stringify({name:'Previous',icon:''}))
     await tick()
     assert.equal(page.getTitle_(),'Latest')
     assert(page.render().values.includes(picture.src))
     assert(page.editable_)
+    assert(page.editing_)
+    page.onEditClick_()
+    assert.equal(requests.length,start+3)
+    dialog.resolve(JSON.stringify({name:'Edited',icon:picture.src}))
+    await tick()
+    assert.equal(page.getTitle_(),'Edited')
+    assert(!page.editing_)
   })
   await test('Settings ignores detached and rejected replies and hides Edit for an unavailable app',async()=>{
     response=Promise.reject(new Error('connection closed'))

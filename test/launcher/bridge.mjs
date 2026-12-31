@@ -20,7 +20,7 @@ assert.match(handler,/args\.size\(\) == 2 \? args\[1\]\.GetIfString\(\) : nullpt
 assert.match(handler,/if \(!name \|\|\s+\(\*name != "query" &&\s+!web_ui\(\)->GetWebContents\(\)->GetPrimaryMainFrame\(\)\s*->HasTransientUserActivation\(\)\)\) \{\s+ResolveJavascriptCallback\(args\[0\], base::Value\(""\)\);\s+return;/)
 assert(!/blue|classic|gold/.test(handler))
 assert.match(cpp,/OnJavascriptDisallowed\(\) \{\s+weak_ptr_factory_\.InvalidateWeakPtrs\(\)/)
-assert.match(handler,/BindOnce\(\s*&AppearanceHandler::OnLauncherIcon, weak_ptr_factory_\.GetWeakPtr\(\)/)
+assert.match(handler,/BindOnce\(\s*&AppearanceHandler::OnLauncherIcon,\s+weak_ptr_factory_\.GetWeakPtr\(\)/)
 assert(handler.includes('ReplyOnce('))
 assert.match(files.get('web_app_adapter.h'),/if \(\*reply\) \{\s+std::move\(\*reply\)\.Run\(/)
 assert(files.get('web_app_adapter.cc').includes('"WebAppAdapter.LauncherIcon"'))
@@ -31,8 +31,19 @@ const buttons=template.split('id="launcherChoices"')[1].split('</div>')[0]
 assert(!/@click="[^"]*=>/.test(buttons),'Chromium forbids inline event handlers')
 assert(buttons.includes('data-icon="${icon.name}"'))
 assert(buttons.includes('@click="${this.onLauncherIconClick_}"'))
-assert.match(page,/protected onLauncherIconClick_\(event: Event\) \{\s+const button = event.currentTarget as HTMLElement;\s+void this.launcher_\.choose\(button.dataset\['icon'\]!\);/)
-assert(template.includes('this.launcher_.selected === icon.name'))
+assert.match(page,/protected onLauncherIconClick_\(event: Event\) \{\s+const button = event.currentTarget as HTMLElement;\s+this.launcher_\.choose\(button.dataset\['icon'\]!\);/)
+assert(buttons.includes('aria-pressed="${this.launcher_.draft === icon.code}"'))
+const mixer = template.split('id="launcherMixer"')[1].split('id="launcherError"')[0]
+assert(mixer.includes('role="radiogroup" aria-label="${part.label}"'))
+assert(mixer.includes('type="radio" name="launcher-${part.index}"'))
+assert(mixer.includes('aria-label="${option.label}"'))
+assert(mixer.includes('.checked="${this.launcher_.draft[part.index] === String(digit)}"'))
+assert(mixer.includes('@change="${this.onLauncherColourChange_}"'))
+assert(page.includes("this.launcher_.mix(Number(input.dataset['part']), Number(input.value))"))
+assert(mixer.includes('src="${this.launcher_.preview}"'))
+assert(mixer.includes('@click="${this.launcher_.apply}"'))
+assert(mixer.includes('?disabled="${this.launcher_.busy || !this.launcher_.pending}"'))
+assert(!/@(?:change|click)="[^"]*=>/.test(mixer))
 
 // Match the neighbouring two-line settings controls. Chromium supplies the
 // horizontal insets, divider and button icon spacing in these shared elements.
@@ -46,6 +57,9 @@ if (css.includes('padding-block:') &&
     template.split('id="launcherIconRow"')[1].split('id="launcherChoices"')[0]
         .includes('cr-padded-text')) mismatches.push('double padding')
 if (!/launcherIconRow .flex\s*\{[^}]*flex-basis: auto/.test(css)) mismatches.push('intrinsic label')
+assert.match(css, /#launcherMixer label:focus-within\s*\{[^}]*outline:/)
+assert.match(css, /#launcherMixer input:checked \+ img\s*\{[^}]*outline:/)
+assert.match(css, /#launcherMixer,[^{]+\{[^}]*flex-wrap: wrap/)
 assert.deepEqual(mismatches,[],'Use Chromium row spacing and icon slots')
 
 // Keep native buttons and the system hover menu throughout the window's lifetime.

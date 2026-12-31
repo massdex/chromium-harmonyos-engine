@@ -25,6 +25,14 @@ export function patchAdapter(stage) {
   // Never fall back to pinning if an older shell does not support editing.
   void EditApp(const DesktopShortcut& shortcut, std::function<void(bool)> reply);
 
+  void PinProfile(const std::string& profile,
+                  const std::string& label,
+                  std::function<void(bool)> reply);
+
+  void RemoveAppPin(const std::string& app_id,
+                    const std::string& profile_dir,
+                    std::function<void(bool)> reply);
+
   void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
 
@@ -47,6 +55,36 @@ export function patchAdapter(stage) {
     return;
   }
   func->InvokeAsync<void>(shortcut, reply);
+}
+
+namespace {
+
+// A missing binding on an older shell must not trigger a different pin action.
+void RequestPinChange(const char* method,
+                      const std::string& id,
+                      const std::string& detail,
+                      std::function<void(bool)> reply) {
+  auto* func = ohos::adapter::GetJSFunction(method);
+  if (!func) {
+    reply(false);
+    return;
+  }
+  func->InvokeAsync<void>(id, detail, reply);
+}
+
+}  // namespace
+
+void WebAppAdapter::PinProfile(const std::string& profile,
+                              const std::string& label,
+                              std::function<void(bool)> reply) {
+  RequestPinChange("WebAppAdapter.PinProfile", profile, label, std::move(reply));
+}
+
+void WebAppAdapter::RemoveAppPin(const std::string& app_id,
+                                const std::string& profile_dir,
+                                std::function<void(bool)> reply) {
+  RequestPinChange("WebAppAdapter.RemoveAppPin", app_id, profile_dir,
+                   std::move(reply));
 }
 
 void WebAppAdapter::LauncherIcon(

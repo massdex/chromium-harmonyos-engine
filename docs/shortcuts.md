@@ -6,6 +6,8 @@
 - shortcutHost — Bind one browser-owned editor to its opening mode, profile and app.
 - patchInstall — Continue one shortcut request with the confirmed choice or cancel just its pin.
 - patchAppSettings — Place Edit beside Uninstall and reuse the browser-owned Apps dialog.
+- patchRemoval — Name the shared confirmation locally and offer pin removal on full user uninstall.
+- patchTitleControls — Bind compact PWA title controls to this profile's Appearance preferences.
 - editLabel — Use one label on the Apps menu, App settings and the shared editor.
 - png — Only allow a PNG data URL returned by the browser, never a network URL.
 - parseAppearance — Keep the site's artwork and label if this profile has no valid override.

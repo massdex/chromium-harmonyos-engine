@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52932659199 only when changes to compiler inputs occur after timestamp normalization. That build includes both web app menu layouts. Rebuild the OHOS window command and native widget before packaging. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52959231710 only when changes to compiler inputs occur after timestamp normalization. That build already separates web app shortcuts by profile. The new build must recompile the window routing, native adapter, PWA controls and settings. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -38,6 +38,8 @@ The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. 
 - oh-uni-package.json, compatible_config.json, nativeapi_syscap_config.json, ndk_system_capability.json and NOTICE.txt
 
 The OHOS input method needs the generated accessibility feature header. Ninja builds that header first, then attempts the engine with up to twelve failures before stopping. The checkpoint uses POSIX tar to preserve subsecond modification times.
+
+Use the [manual update check](docs/freshness.md) to compare the engine pin and the checkpoint receipt before starting a new build.
 
 ## Private runtime recovery
 
@@ -61,13 +63,19 @@ OHOS now initializes the system font manager synchronously before the renderer s
 
 On ARM64 the renderer accepts exactly the pthread creation flags in OpenHarmony musl (third_party_musl at 07fa503bf652dcaad71e88c9c2bcb93bdc56efc2, src/thread/pthread_create.c). That implementation includes CLONE_DETACHED. The previous glibc thread check does not. All other clone requests receive EPERM. This change targets the observed startup SIGSYS. Its cause remains unconfirmed until device testing.
 
+## Launches and profiles
+
+Create a shortcut from Manage profile. The desktop stores an opaque identifier. Chromium validates the saved regular profile again before opening a blank window. If a profile has been deleted or locked, use the browser's profile picker.
+
+When an external link can go to several profiles, pick the intended one. For a link handled by a web app in that profile, choose the app or a browser tab. Cancelling dismisses the request. A web app's local name appears on removal. Desktop shortcut removal requires separate system confirmation after the web app is removed.
+
 ## Desktop windows
 
 HarmonyOS owns the desktop web app caption buttons, including the maximize layout panel. Standalone titled apps reserve at least the 37 vp required by WindowKit. The browser aligns the controls to the actual toolbar after each layout, with the same display scaling as regular windows. The compact title places a 16 DIP app icon after navigation and before the title. It yields space for text in narrow windows. The three-dot menu retains Uninstall on every launch. The dock opens a normal window or asks Chromium to open a blank incognito window, subject to the profile’s incognito policy.
 
 ## Browser icon
 
-Settings → Appearance → Browser icon changes this app for every local profile. The HarmonyOS shell supplies the three packaged previews. Only a user action in the trusted Settings window can request a change. The control reads back the system choice and refreshes when the window regains focus. The tab favicon and installed web apps keep their own artwork.
+Settings → Appearance → Browser icon changes this app for every local profile. Mix the colours of the ring, centre and three outer segments, or choose Blue, Gold or Classic. The operating system requires each of the 162 combinations to be packaged with the browser. Only a user action in the trusted Settings window can request a change. The control reads back the system choice and refreshes when the window regains focus. The tab favicon and installed web apps keep their own artwork.
 
 ```sh
 node test/launcher/choices.mjs
@@ -90,6 +98,12 @@ Test with the pinned Chromium checkout after the stable port. Pass a tree contai
 ```sh
 node --experimental-vm-modules test/build/check.mjs "$ported_source"
 node test/build/profile.mjs "$ported_source"
+node test/build/external-links.mjs "$ported_source"
+node test/launcher/profile-pin.mjs "$ported_source"
+node test/shortcuts/removal.mjs "$ported_source"
+node test/shortcuts/title-controls.mjs "$ported_source"
+node test/shortcuts/settings.mjs "$ported_source"
+node test/build/freshness.mjs
 node test/shortcuts/dialog.mjs "$ported_source"
 node test/shortcuts/index.mjs | diff -u docs/shortcuts.md -
 ```

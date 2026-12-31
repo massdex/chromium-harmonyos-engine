@@ -6,6 +6,10 @@
 
 ### Added
 
+- Route external links to a chosen regular profile and eligible web app. Support desktop shortcuts for profiles.
+- Show the local app name on removal and request cleanup of that profile’s shortcut after uninstall.
+- Customise compact web app controls and mix the browser icon colours using packaged resources.
+- Check the pinned engine and its checkpoint against release data on demand.
 - Keep the profile with a running app request and its HarmonyOS window. Reject a missing or redirected profile.
 - Open the existing name and icon editor from an installed web app’s three-dot menu in both Chromium menu layouts.
 - Use one name and picture editor for direct installs, Create shortcut and Edit. Display the saved name in the Settings link choice too.

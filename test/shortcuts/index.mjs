@@ -4,8 +4,9 @@ import { createRequire } from 'node:module'
 const ts = createRequire(import.meta.url)('typescript')
 
 const launcher = process.argv[2] === 'launcher'
-const files = launcher ? ['appearance.mjs', 'choices.ts'] :
+const files = launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
     ['edit.mjs', 'appearance.mjs', 'grid.mjs', 'install.mjs', 'settings.mjs',
+     'removal.mjs', 'title-controls.mjs',
      'shortcut_appearance.ts', 'shortcut_dialog.ts', 'shortcut_dialog.html.ts']
 console.log(launcher ? '# Browser icon\n' : '# Browser shortcut editor\n')
 for (const name of files) {

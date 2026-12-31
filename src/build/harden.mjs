@@ -4,6 +4,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { patchAdapter } from './adapter.mjs'
 import { patchDesktopWindows } from './window.mjs'
+import { patchExternalLinks } from './external-links.mjs'
+import { patchProfilePin } from '../launcher/profile-pin.mjs'
+import { patchRemoval } from '../shortcuts/removal.mjs'
+import { patchTitleControls } from '../shortcuts/title-controls.mjs'
 import { installLauncherSettings } from '../launcher/appearance.mjs'
 import { installShortcutEditor } from '../shortcuts/edit.mjs'
 
@@ -12,8 +16,10 @@ const pending = new Map()
 
 /** Stage edits only when every pinned input and replacement matches once. */
 function stage(path, digest, edits) {
-  let text = readFileSync(path, 'utf8')
-  assert.equal(sha(text), digest, path)
+  // Every contributor pins the clean port. Apply its edits to the cumulative text.
+  const original = readFileSync(path, 'utf8')
+  assert.equal(sha(original), digest, path)
+  let text = pending.get(path) ?? original
   for (const [before, after] of edits) {
     assert.equal(text.split(before).length, 2, path)
     text = text.replace(before, () => after)
@@ -210,6 +216,8 @@ stage('chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc', 'ef932
 ])
 
 patchDesktopWindows(stage)
+patchProfilePin(stage)
+patchExternalLinks(stage)
 
 stage('chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc', '76931e4eb7b9433d76c857a7b2b7889564d088cd1af6cfb1d52535191f74352e', [
   ['gfx::Size(qr_size + qr_margin, qr_size + qr_margin)', 'gfx::Size(kQrCodeImageSize + kQrCodeMargin, kQrCodeImageSize + kQrCodeMargin)']
@@ -383,8 +391,10 @@ void CreatePlatformShortcuts(`],
 ])
 
 installShortcutEditor(stage)
+patchRemoval(stage)
 patchAdapter(stage)
 installLauncherSettings(stage, readFileSync(new URL('../launcher/choices.ts', import.meta.url), 'utf8'))
+patchTitleControls(stage)
 const shared = 'shortcut_appearance.ts'
 for (const page of ['app_home', 'app_settings']) {
   const files = page === 'app_home' ? [
