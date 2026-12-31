@@ -60,7 +60,7 @@ function patchIdentity(stage) {
   const choice = 'web_app::UninstallDialogCallback uninstall_choice_callback'
   const argument = ',\n    std::u16string local_name'
   stage(ui + 'web_applications/web_app_dialogs.h',
-    'f29e13c6ad3c4b26bf78b42a6715507c7247b45942962dec02a15894e18742e0', [
+    '2f1a098242dec10164da90417a45c4b299660450411a8f1e72646ce21e6be754', [
       ['UninstallDialogCallback uninstall_dialog_result_callback);',
        'UninstallDialogCallback uninstall_dialog_result_callback' + argument + ' = {});']
     ])

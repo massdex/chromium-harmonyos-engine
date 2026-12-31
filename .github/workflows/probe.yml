@@ -446,7 +446,7 @@ jobs:
           echo "3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
           echo "7269eacc1fb5f4e5a950957001ffbd736f4b626e00497e21632c25868732f9a4  changes/build/external-links.mjs" | sha256sum -c -
           echo "6b12834e4ecf9afa3622348d019fc7a8c012a0f996dba62d344396a872b6c840  changes/launcher/profile-pin.mjs" | sha256sum -c -
-          echo "61fd7baab64d64d473c845f9bddf0cd54dc3fe60ff1e79506a4c27d1312d8744  changes/shortcuts/removal.mjs" | sha256sum -c -
+          echo "1f6da5a014e1cfd0493e2900d47f7854541e614742cbdf3327c1041df895bbfa  changes/shortcuts/removal.mjs" | sha256sum -c -
           echo "830ec5e075ff02e44206ad456d4b82c09c19f230b6eb783299584714f16e68a2  changes/shortcuts/title-controls.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and

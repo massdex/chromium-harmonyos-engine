@@ -1,6 +1,9 @@
 // POSIX, Node 24.2+, node --test. All service and checkpoint data are local fixtures.
 import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
 import {readFileSync} from 'node:fs'
+import https from 'node:https'
+import {PassThrough, Readable} from 'node:stream'
 import test from 'node:test'
 import {checkFreshness} from '../../src/build/freshness.mjs'
 
@@ -21,7 +24,7 @@ function release(version) {
     name: 'chrome/platforms/linux/channels/stable/versions/' + version + '/releases/123'}
 }
 
-function check(options = {}) {
+function checkWithFiles({request, signal, ...options} = {}) {
   const files = new Map([
     [path, JSON.stringify({...receipt, ...options.receipt})],
     [key + '/manifest.json', JSON.stringify({...manifest, ...options.manifest})],
@@ -32,18 +35,27 @@ function check(options = {}) {
     }
     return [Buffer.from(files.get(file))]
   }
-  const data = options.data ?? {releases: [release(pin)]}
-  const request = options.request ?? (async () =>
-    Response.json(data, {headers: options.headers ?? {date}}))
   return checkFreshness(options.installed ?? installed, options.path ?? path,
-      {open, request, now: () => Date.parse(date) + 500})
+      {open, request, signal, now: () => Date.parse(date) + 500})
+}
+
+const matching = {releases: [release(pin)]}
+
+function reply(body, headers = {date}) {
+  return {status: 200, headers: {get: name => headers[name] ?? null}, body: [Buffer.from(body)]}
+}
+
+function check(options = {}) {
+  const request = options.request ?? (async () =>
+    reply(JSON.stringify(options.data ?? matching), options.headers))
+  return checkWithFiles({...options, request})
 }
 
 test('one anonymous read of live Linux Stable, independent of the vault restore checkout', async () => {
   const calls = []
   const result = await check({request: async (url, options) => {
     calls.push({url: new URL(url), options})
-    return Response.json({releases: [release(pin)]}, {headers: {date}})
+    return reply(JSON.stringify(matching))
   }})
   assert.equal(calls.length, 1)
   const [{url, options}] = calls
@@ -58,6 +70,86 @@ test('one anonymous read of live Linux Stable, independent of the vault restore 
   assert.equal(result.ok, true)
   assert.ok(result.engine.includes(pin) && result.engine.includes(upstream))
   assert.match(result.engine, /versions match/)
+  assert.match(result.checkpoint, /key matches/)
+})
+
+// Replace only the socket-facing GET so checkFreshness selects its real default.
+function offlineGet(t, respond) {
+  for (const name of ['WebAssembly', 'fetch']) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name)
+    if (descriptor) {
+      t.after(() => Object.defineProperty(globalThis, name, descriptor))
+      delete globalThis[name]
+    }
+  }
+  return t.mock.method(https, 'get', (url, options, receive) => {
+    const request = new EventEmitter()
+    queueMicrotask(() => respond(receive, options, request))
+    return request
+  })
+}
+
+function streamedReply(chunks, headers) {
+  const stream = Readable.from(chunks, {objectMode: false})
+  return Object.assign(stream, {statusCode: 200, headers})
+}
+
+test('default GET streams a live response without WebAssembly or fetch', async t => {
+  const body = Buffer.from(JSON.stringify(matching))
+  const chunks = [body.subarray(0, 1), body.subarray(1)]
+  const get = offlineGet(t, receive => receive(streamedReply(chunks, {date, age: '0'})))
+  const result = await checkWithFiles()
+  assert.equal(get.mock.callCount(), 1)
+  const [url, options] = get.mock.calls[0].arguments
+  assert.equal(url, 'https://versionhistory.googleapis.com/v1/chrome/platforms/linux/' +
+      'channels/stable/versions/all/releases?filter=endtime=none,fraction%3E0')
+  assert.deepEqual(options.headers, {
+    'Cache-Control': 'no-cache, no-store', 'Accept-Encoding': 'identity',
+  })
+  assert.equal(options.auth, undefined)
+  assert.equal(options.rejectUnauthorized, undefined)
+  assert.ok(options.signal instanceof AbortSignal)
+  assert.equal(result.ok, true)
+})
+
+test('default GET rejects a cached match', async t => {
+  const chunks = [Buffer.from(JSON.stringify(matching))]
+  offlineGet(t, receive => receive(streamedReply(chunks, {date, age: '1'})))
+  const result = await checkWithFiles()
+  assert.match(result.engine, /clock.*retry/)
+})
+
+test('default GET bounds a valid chunked match without Content-Length', async t => {
+  // Reuse one block of JSON whitespace to cross the 1 MiB limit.
+  const chunks = Array(1024).fill(Buffer.alloc(1024, ' '))
+  chunks.push(Buffer.from(JSON.stringify(matching)))
+  offlineGet(t, receive => receive(streamedReply(chunks, {date})))
+  const result = await checkWithFiles()
+  assert.match(result.engine, /unknown.*retry/)
+  assert.match(result.checkpoint, /key matches/)
+})
+
+test('default GET closes redirects without following them', async t => {
+  const response = new PassThrough()
+  const get = offlineGet(t, receive => receive(Object.assign(response, {
+    statusCode: 302, headers: {date, location: 'https://example.invalid/'},
+  })))
+  const result = await checkWithFiles()
+  assert.equal(get.mock.callCount(), 1)
+  assert.equal(response.destroyed, true)
+  assert.match(result.engine, /unknown.*retry/)
+  assert.match(result.checkpoint, /key matches/)
+})
+
+test('caller cancellation reaches an in-flight default GET', async t => {
+  const controller = new AbortController()
+  const get = offlineGet(t, (receive, {signal}, request) => {
+    controller.abort()
+    request.emit('error', signal.reason)
+  })
+  const result = await checkWithFiles({signal: controller.signal})
+  assert.equal(get.mock.calls[0].arguments[1].signal.aborted, true)
+  assert.match(result.engine, /unknown.*retry/)
   assert.match(result.checkpoint, /key matches/)
 })
 
@@ -113,11 +205,20 @@ test('stale, undated and future HTTP responses cannot confirm freshness', async 
   }
 })
 
+test('the final VersionHistory page accepts an omitted or empty string token only', async () => {
+  const data = {releases: [{...release(pin), serving: {startTime: '2024-04-15T10:00:00.705021Z'}}]}
+  assert((await check({data})).ok)
+  for (const nextPageToken of ['', 'next', null, false, 0]) {
+    const result = await check({data: {...data, nextPageToken}})
+    assert.equal(result.ok, nextPageToken === '')
+  }
+})
+
 test('unavailable or incomplete release data leaves the local checkpoint result intact', async () => {
   for (const options of [
     {request: async () => { throw new Error('private detail') }},
-    {request: async () => new Response(null, {status: 503})},
-    {request: async () => new Response('{', {headers: {date}})},
+    {request: async () => ({status: 503})},
+    {request: async () => reply('{')},
     {data: {releases: []}}, {data: {releases: [release(pin)], nextPageToken: 'more'}},
     {data: {releases: [release('99.0.456')]}},
   ]) {

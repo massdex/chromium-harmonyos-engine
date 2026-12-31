@@ -156,7 +156,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '17ed5154a0db8b5346c594667519db09e8380b6a9e943e039e0b3c378901ec80 chrome/browser/ui/views/app_menu/action_app_menu_manager.cc',
   'aa796149918624397aa8e3c82a8f9c94da9d6d9c7c601f45a4d28b74ef59104f chrome/browser/ui/web_applications/web_app_ui_manager_impl.h',
   '03dc7dd6095ecb56986b04385689373258591697e402568f1ddb777fc873fce0 chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc',
-  '595b9fb000837ae5dcc57081727d66bc7f0fe2aa84a5ffd1d03b6d4a415bcd6b chrome/browser/ui/web_applications/web_app_dialogs.h',
+  '781cfb76e9f2abb69cdd985ffff772f1ca0b9265a50144cf62ad63e738b6eadb chrome/browser/ui/web_applications/web_app_dialogs.h',
   'a205298d5a3605291c9119bbc8a65f814d570dd122dd40a97b47ba1bff0360fd chrome/browser/ui/views/web_apps/web_app_uninstall_dialog_view.h',
   '5a20c32492ba20d728e3c4de30a64d47344bb71048fc8194fdc9d6bc57a1ded0 chrome/browser/ui/views/web_apps/web_app_uninstall_dialog_view.cc',
   'a4685a54cf8bd8c82e1adbbc7e4feda8a58bc44fec55ad1f9a7a293dcbf10071 ohos/adapter/web_app/web_app_adapter.h',
