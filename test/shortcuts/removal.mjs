@@ -31,6 +31,14 @@ test('both menus escape the current local name and preserve the app action', () 
   assert(footer.includes('return; } section.AddAction(kActionUninstallWebApp);'))
 })
 
+test('the uninstall dialog keeps HarmonyOS support and accepts an optional local name', () => {
+  const header = sources.get('web_app_dialogs.h')
+  const [before, declaration] = header.split('void ShowWebAppUninstallDialog(')
+  assert(before.includes('static_assert(BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || ' +
+    'BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_OHOS));'))
+  assert.match(declaration, /^[^;]*UninstallDialogCallback uninstall_dialog_result_callback, std::u16string local_name = \{\}\);/)
+})
+
 const request = sources.get('web_app_ui_manager_impl.cc')
 test('confirmation joins the requested profile’s appearance with the trusted site identity', () => {
   assert(request.includes('2 + sub_app_ids.size()'))
