@@ -9,7 +9,8 @@ function stageSettings() {
   const files=new Map()
   installShortcutEditor((path,hash,changes)=>{
     if (!path.includes('/app_settings/') && !path.endsWith('/app_management.mojom') &&
-        !path.endsWith('/app_home_page_handler.cc') && !path.includes('/web_app_menu_model.')) return
+        !path.endsWith('/app_home_page_handler.cc') && !path.includes('/web_app_menu_model.') &&
+        !path.endsWith('/action_app_menu_manager.cc')) return
     let body=readFileSync(process.argv[2]+'/'+path,'utf8')
     for(const [from,to] of changes) {
       assert.equal(body.split(from).length,2,path)
@@ -66,10 +67,51 @@ static_assert(accepts(Launch::kSettings, Action::kReplace));
   execFileSync(compiler,['-std=c++17','-x','c++','-nostdinc','-fsyntax-only','-'],{input})
 }
 
+// Follow the actual title-bar dispatch in the pinned source. The legacy model
+// alone can pass while the visible action menu still lacks Edit.
+function checkActionMenu(files) {
+  const views=process.argv[2]+'/chrome/browser/ui/views/'
+  const source=path=>readFileSync(views+path,'utf8')
+  const button=source('web_apps/frame_toolbar/web_app_menu_button.cc')
+      .split('void WebAppMenuButton::ShowMenuWithFlags(')[1].split('\n}')[0]
+      .replace(/\s+/g,' ')
+  assert(button.includes('if (base::FeatureList::IsEnabled(features::kAppMenuGlowUp)) { '+
+    'RunActionMenu(browser, run_types); } else { '+
+    'RunMenu(std::make_unique<WebAppMenuModel>(browser_view_, browser), browser, run_types); }'))
+  const action=source('frame/app_menu_button.cc').split('void AppMenuButton::RunActionMenu(')[1]
+  assert(action.split('\n}')[0].includes('std::make_unique<ActionAppMenu>'))
+  const view=source('app_menu/action_app_menu.cc')
+  assert(view.includes('menu_manager_->CreateMenuHierarchy();'))
+  assert(view.includes('int command_id = action_id.value_or(next_id_++);'))
+  assert(view.includes('command_to_action_map_[command_id] = base_action_item;'))
+  assert(view.includes('action_ptr->InvokeAction('))
+  const manager=files.get('action_app_menu_manager.cc')
+  assert(manager,'Missing the PWA action menu changes')
+  const route=manager.split('void ActionAppMenuManager::CreateMenuHierarchy()')[1].split('\n}')[0]
+  assert.match(route,/if \(web_app::AppBrowserController::IsWebApp\(browser_window_interface_\)\) \{\s+AddWebAppActions\(root\);/)
+  const apps=manager.split('void ActionAppMenuManager::AddWebAppActions(')[1].split('\n}')[0]
+  assert.equal(manager.split('WebAppMenuModel::CreateEditAction(').length,2)
+  const [tools,footer]=apps.split('builder.AddSection(DisplayType::kFooter,')
+  const edit=tools.split('if (auto edit = WebAppMenuModel::CreateEditAction(')[1]
+  assert(edit?.trimStart().startsWith('browser_window_interface_)) {'))
+  assert(edit.includes('section.AddActionItem(std::move(edit));'))
+  assert(footer.includes('section.AddAction(kActionUninstallWebApp);'))
+  const menu=files.get('web_app_menu_model.cc')
+  const factory=menu.split('WebAppMenuModel::CreateEditAction(')[1].split('\n}')[0]
+      .replace(/\s+/g,' ')
+  assert(factory.includes('if (!EditableApp(browser)) { return nullptr; }'))
+  assert(factory.includes('if (owner) { EditApp(owner.get()); } }, browser->GetWeakPtr());'))
+  assert(factory.includes('Builder(std::move(invoke)) .SetText(l10n_util::GetStringUTF16(IDS_EDIT))'))
+  assert.equal(menu.split('ShowSettingsShortcutDialog(').length,2)
+}
+
 /** Run the settings entry through the same Chromium element harness as Apps. */
 export async function checkSettings({component,mocks,events,app,picture}) {
   const files=stageSettings()
-  await test('Installed app menu Edit opens its own editor above Uninstall',()=>{
+  await test('Title-bar dispatch includes Edit in the action menu above Uninstall',()=>{
+    checkActionMenu(files)
+  })
+  await test('The legacy PWA menu and action menu use one window-bound editor',()=>{
     const header=files.get('web_app_menu_model.h')
     const menu=files.get('web_app_menu_model.cc')
     assert(header && menu,'Missing the PWA menu changes')
@@ -80,19 +122,22 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     assert.equal(build.split('this, kEditAppCommandId,').length,2)
     const installed=build.split('if (app_browser_controller->IsInstalled()) {')[1]
     assert(installed.includes('if (IsCommandIdEnabled(kEditAppCommandId)) { '+
-      'AddItemWithStringIdAndVectorIcon( this, kEditAppCommandId, IDS_EDIT,'))
+      'AddItemWithStringIdAndVectorIcon(this, kEditAppCommandId, IDS_EDIT,'))
     assert(installed.includes('} AddItemWithIcon( kUninstallAppCommandId,'))
     assert(installed.indexOf('kEditAppCommandId') < installed.indexOf('kUninstallAppCommandId'))
     const [enabled,execute]=menu.split('case kEditAppCommandId:').slice(1)
         .map(s=>s.split('case kUninstallAppCommandId:')[0].replace(/\s+/g,' ').trim())
     assert.equal(enabled,'return EditableApp(browser()) != nullptr;')
-    assert.equal(execute,'if (auto* app = EditableApp(browser())) { '+
-      'web_app::internals::ShowSettingsShortcutDialog( browser()->GetProfile(), app->app_id(), '+
-      'browser()->GetWindow()->GetNativeWindow(), base::DoNothing()); } break;')
+    assert.equal(execute,'EditApp(browser()); break;')
+    const edit=menu.split('void EditApp(BrowserWindowInterface* browser) {')[1].split('\n}')[0]
+        .replace(/\s+/g,' ').trim()
+    assert.equal(edit,'if (auto* app = EditableApp(browser)) { '+
+      'web_app::internals::ShowSettingsShortcutDialog( browser->GetProfile(), app->app_id(), '+
+      'browser->GetWindow()->GetNativeWindow(), base::DoNothing()); }')
     assert.match(menu,/auto\* app = web_app::WebAppBrowserController::From\(browser\);/)
     const gate=menu.split('EditableApp(BrowserWindowInterface* browser) {')[1].split('\n}')[0]
         .replace(/\s+/g,' ')
-    assert(gate.includes('if (!app || !window || !window->GetNativeWindow() || '+
+    assert(gate.includes('if (!app || !app->IsInstalled() || !window || !window->GetNativeWindow() || '+
       '!web_app::internals::CanEditShortcut(browser->GetProfile(), app->app_id())) { '+
       'return nullptr; } return app;'))
     assert.doesNotMatch(menu,/IDC_(?:EXIT|CLOSE_WINDOW)|GetLastActiveBrowser|new ShortcutDialogHost/)

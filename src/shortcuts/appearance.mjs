@@ -49,32 +49,113 @@ void WebAppBrowserController::OnLocalAppearance(unsigned version,
 
 `
 
+function patchActionMenu(stage) {
+  const manager = 'chrome/browser/ui/views/app_menu/action_app_menu_manager.cc'
+  const anchor = `          section.AddAction(kActionRouteMedia);
+        }
+      });
+
+#if !BUILDFLAG(IS_CHROMEOS)
+  if (app_browser_controller->IsInstalled()) {`
+  // Keep the action in the tools section. The footer requires a registered
+  // browser-wide ActionId, while this row belongs to one installed app.
+  const row = `        if (auto edit = WebAppMenuModel::CreateEditAction(
+                browser_window_interface_)) {
+          edit->SetProperty(AppMenuActionItem::kContainerColorKey,
+                            kColorAppMenuToolsAndActionsBackground);
+          edit->SetProperty(AppMenuActionItem::kForegroundColorKey,
+                            kColorAppMenuToolsAndActionsForeground);
+          section.AddActionItem(std::move(edit));
+        }
+`
+  stage(manager, '5e481bf6ebe47561f734dc6c134155c7b203be8a307899dbe0e70e207b2087f5', [
+    [anchor, anchor.replace('      });', row+'      });')]
+  ])
+}
+
+const editAction = `// static
+std::unique_ptr<actions::ActionItem> WebAppMenuModel::CreateEditAction(
+    BrowserWindowInterface* browser) {
+  if (!EditableApp(browser)) {
+    return nullptr;
+  }
+  auto invoke = base::BindRepeating(
+      [](base::WeakPtr<BrowserWindowInterface> owner, actions::ActionItem*,
+         actions::ActionInvocationContext) {
+        if (owner) {
+          EditApp(owner.get());
+        }
+      },
+      browser->GetWeakPtr());
+  return actions::ActionItem::Builder(std::move(invoke))
+      .SetText(l10n_util::GetStringUTF16(IDS_EDIT))
+      .SetImage(ui::ImageModel::FromVectorIcon(EditIcon(), ui::kColorMenuIcon))
+      .Build();
+}
+
+`
+
 function patchAppMenu(stage) {
   const menu = 'chrome/browser/ui/web_applications/web_app_menu_model.'
   stage(menu+'h', '84b84246c636ffd050e65ed323f6683e5f9f9a3040eb7f7e0c8a63d59ed994fd', [
+    ['#include "chrome/browser/ui/toolbar/app_menu_model.h"',
+     `#include <memory>
+
+#include "chrome/browser/ui/toolbar/app_menu_model.h"
+
+namespace actions {
+class ActionItem;
+}  // namespace actions`],
     ['  static constexpr int kExtensionsMenuCommandId = 2;',
-     '  static constexpr int kExtensionsMenuCommandId = 2;\n  static constexpr int kEditAppCommandId = 3;']
+     `  static constexpr int kExtensionsMenuCommandId = 2;
+  static constexpr int kEditAppCommandId = 3;
+
+  static std::unique_ptr<actions::ActionItem> CreateEditAction(
+      BrowserWindowInterface* browser);`]
   ])
   stage(menu+'cc', 'fe4bdc3227970c103264808ae53087d2a2f4517ebe16c9ed756a92e3aefc8724', [
-    ['#include "base/notimplemented.h"',
-     '#include "base/functional/callback_helpers.h"\n#include "base/notimplemented.h"'],
+    ['#include "base/feature_list.h"',
+     `#include <utility>
+
+#include "base/feature_list.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/memory/weak_ptr.h"`],
     ['#include "chrome/common/chrome_features.h"',
      `#include "chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h"
 #include "chrome/common/chrome_features.h"`],
+    ['#include "content/public/common/content_features.h"',
+     `#include "content/public/common/content_features.h"
+#include "ui/actions/actions.h"`],
     ['bool ShouldAllowOpenInChrome(',
      `// Check the owning window again on activation. Policy or installation
 // state can change while the menu is open.
 web_app::WebAppBrowserController* EditableApp(BrowserWindowInterface* browser) {
   auto* app = web_app::WebAppBrowserController::From(browser);
   auto* window = browser->GetWindow();
-  if (!app || !window || !window->GetNativeWindow() ||
+  if (!app || !app->IsInstalled() || !window || !window->GetNativeWindow() ||
       !web_app::internals::CanEditShortcut(browser->GetProfile(), app->app_id())) {
     return nullptr;
   }
   return app;
 }
 
+void EditApp(BrowserWindowInterface* browser) {
+  if (auto* app = EditableApp(browser)) {
+    web_app::internals::ShowSettingsShortcutDialog(
+        browser->GetProfile(), app->app_id(),
+        browser->GetWindow()->GetNativeWindow(), base::DoNothing());
+  }
+}
+
+const gfx::VectorIcon& EditIcon() {
+  return features::IsRoundedIconsEnabled() ? kEditIcon
+                                          : vector_icons::kEditChromeRefreshOldIcon;
+}
+
 bool ShouldAllowOpenInChrome(`],
+    ['WebAppMenuModel::WebAppMenuModel(',
+     editAction+'WebAppMenuModel::WebAppMenuModel('],
     ['    case kUninstallAppCommandId:\n      return',
      `    case kEditAppCommandId:
       return EditableApp(browser()) != nullptr;
@@ -82,24 +163,19 @@ bool ShouldAllowOpenInChrome(`],
       return`],
     ['    case kUninstallAppCommandId:\n      LogMenuAction',
      `    case kEditAppCommandId:
-      if (auto* app = EditableApp(browser())) {
-        web_app::internals::ShowSettingsShortcutDialog(
-            browser()->GetProfile(), app->app_id(),
-            browser()->GetWindow()->GetNativeWindow(), base::DoNothing());
-      }
+      EditApp(browser());
       break;
     case kUninstallAppCommandId:
       LogMenuAction`],
     ['    AddItemWithIcon(\n        kUninstallAppCommandId,',
      `    if (IsCommandIdEnabled(kEditAppCommandId)) {
-      AddItemWithStringIdAndVectorIcon(
-          this, kEditAppCommandId, IDS_EDIT,
-          features::IsRoundedIconsEnabled() ? kEditIcon
-                                            : vector_icons::kEditChromeRefreshOldIcon);
+      AddItemWithStringIdAndVectorIcon(this, kEditAppCommandId, IDS_EDIT,
+                                       EditIcon());
     }
     AddItemWithIcon(
         kUninstallAppCommandId,`]
   ])
+  patchActionMenu(stage)
 }
 
 /** Add Edit to the app window and refresh its title and icon after changes. */

@@ -6,8 +6,7 @@
 
 ### Added
 
-- Open the existing name and icon editor directly from an installed web app’s three-dot menu.
-
+- Open the existing name and icon editor from an installed web app’s three-dot menu in both Chromium menu layouts.
 - Use one name and picture editor for direct installs, Create shortcut and Edit. Display the saved name in the Settings link choice too.
 - Open Edit from Apps or App settings. Allow local edits with an optional desktop update, preserving the app identity and origin.
 - Show the app icon in the compact title bar. Keep HarmonyOS window controls and their hover menu. Leave Uninstall in the app menu.
