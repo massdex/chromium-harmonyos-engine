@@ -25,9 +25,11 @@ const browser = path => staged.get('chrome/browser/' + path)
 await test('Only a trusted, activated settings page can publish its own profile', () => {
   const ts = browser('resources/settings/people_page/manage_profile.ts')
   assert.match(ts, /'Create desktop shortcut'/)
+  assert.match(ts, /protected async onPinProfileClick_\(\)/)
   assert.match(ts, /!this\.canPin_ \|\| this\.pinning_/)
   assert.match(ts, /sendWithPromise<boolean>\('desktopProfilePin', true\)/)
-  assert.match(browser('resources/settings/people_page/manage_profile.html.ts'), /this\.onPinProfile_/)
+  const html = browser('resources/settings/people_page/manage_profile.html.ts')
+  assert(html.includes('@click="${this.onPinProfileClick_}"'))
   const handler = browser('ui/webui/settings/settings_manage_profile_handler.cc')
     .split('void ManageProfileHandler::HandleDesktopPin(')[1].split('\n}')[0]
   assert.match(handler, /Profile::FromWebUI\(web_ui\(\)\) != profile_/)

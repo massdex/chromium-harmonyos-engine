@@ -297,9 +297,20 @@ export function patchExternalLinks(stage) {
   const header = '#include "url/gurl.h"'
   const callback = 'void ProcessSingletonNotificationCallbackImpl('
   const reject = '          if (split != std::string::npos && !file) {'
+  // Match the adapter declaration even when added headers expose another CommandResult.
+  const result = 'std::shared_ptr<ohos::adapter::CommandResult> result'
   stage(command, digest, [
     [header, includes + '\n' + header],
     [callback, chooser + profiles + destinations + callback],
+    [`void ExecuteCommandSingleton::OnExecute(CommandParameter& param,
+                                        std::shared_ptr<CommandResult> result`,
+     `void ExecuteCommandSingleton::OnExecute(
+    CommandParameter& param,
+    ${result}`],
+    [`const CommandParameter param,
+                 std::shared_ptr<CommandResult> result`,
+     `const CommandParameter param,
+                 ${result}`],
     [reject, admission + reject]
   ])
 }

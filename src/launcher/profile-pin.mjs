@@ -81,7 +81,7 @@ import {sendWithPromise} from 'chrome://resources/js/cr.js';
   private readonly added_ = 'Desktop shortcut created.';
   private readonly unchanged_ = 'No new shortcut was added.';
 
-  protected async onPinProfile_() {
+  protected async onPinProfileClick_() {
     if (!this.canPin_ || this.pinning_) {
       return;
     }
@@ -105,7 +105,7 @@ import {sendWithPromise} from 'chrome://resources/js/cr.js';
   stage(page+'html.ts', 'a0ebce0fc627ebe91f8dd6bda3a72360b0c8e90c8be77a328237c691078cdcb5', [
     [row, `  <div class="cr-row" ?hidden="\${!this.canPin_}">
     <cr-button id="pinProfile" ?disabled="\${this.pinning_}"
-        @click="\${this.onPinProfile_}">\${this.pinLabel_}</cr-button>
+        @click="\${this.onPinProfileClick_}">\${this.pinLabel_}</cr-button>
     <span class="secondary" role="status">\${this.pinStatus_}</span>
   </div>
 ` + row]

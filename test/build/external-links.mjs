@@ -5,16 +5,33 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import test from 'node:test'
 import {patchExternalLinks} from '../../src/build/external-links.mjs'
+import {patchDesktopWindows} from '../../src/build/window.mjs'
+import {patchProfilePin} from '../../src/launcher/profile-pin.mjs'
 
-let source
-patchExternalLinks((file, digest, edits) => {
-  assert.equal(file, 'chrome/browser/ui/ohos/execute_command_singleton.cc')
-  source = readFileSync(join(process.argv[2], file), 'utf8')
-  assert.equal(createHash('sha256').update(source).digest('hex'), digest)
-  for (const [from, to] of edits) {
-    assert.equal(source.split(from).length, 2, file)
-    source = source.replace(from, () => to)
-  }
+const command = 'chrome/browser/ui/ohos/execute_command_singleton.cc'
+const input = readFileSync(join(process.argv[2], command), 'utf8')
+const hash = createHash('sha256').update(input).digest('hex')
+let source = input
+for (const patch of [patchDesktopWindows, patchProfilePin, patchExternalLinks]) {
+  const before = source
+  patch((file, digest, edits) => {
+    if (patch === patchExternalLinks) assert.equal(file, command)
+    if (file !== command) return
+    assert.equal(hash, digest, file)
+    for (const [from, to] of edits) {
+      assert.equal(source.split(from).length, 2, file + ' ' + from)
+      source = source.replace(from, () => to)
+    }
+  })
+  assert(source !== before, patch.name)
+}
+
+test('OnExecute and its queued task both take the OHOS adapter result', () => {
+  const result = 'std::shared_ptr<ohos::adapter::CommandResult> result)'
+  const code = source.replace(/\s+/g, ' ').replaceAll('( ', '(')
+  assert(code.includes('void ExecuteCommandSingleton::OnExecute(CommandParameter& param, ' + result))
+  assert(code.includes('auto task = [](base::WeakPtr<ExecuteCommandSingleton> executor, ' +
+    'const CommandParameter param, ' + result))
 })
 
 test('only the external tag admits a validated URL, independently of file and continuation', () => {

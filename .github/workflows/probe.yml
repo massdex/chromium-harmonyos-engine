@@ -434,7 +434,7 @@ jobs:
           echo "b4d1cba97bba54281a38d97106f23ba5681af62577fdf8c0d5d7d4165dae4f4a  changes/build/adapter.mjs" | sha256sum -c -
           echo "d4884648e938995ff4a29e8f0f4698a02b5428f8d9fe17313bc62c471222233b  changes/build/window.mjs" | sha256sum -c -
           echo "a98ea7add17b5f7a79086fc2828ce801e12229d84d1d6a4377a5becad9004ae9  changes/launcher/appearance.mjs" | sha256sum -c -
-          echo "f78fa49d03c6d3aa346eb9c49d7faf8860a3ff554fd8369eef175463e7e2b6f5  changes/launcher/choices.ts" | sha256sum -c -
+          echo "ab212ffbaaf0f4b11d6cac30bf95ea3e13bc3f8d75a32ab8247cd8823b52365b  changes/launcher/choices.ts" | sha256sum -c -
           echo "38eda59c33b908ad010fafaae2dfe90cd57454701f7cbcf345c785dd2198a3b6  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
           echo "09fb06e7700b8bc15ecfa40c70950cd6d470cf06660567b3f4fdf89ab4ebb14f  changes/shortcuts/appearance.mjs" | sha256sum -c -
@@ -444,8 +444,8 @@ jobs:
           echo "988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
           echo "3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
-          echo "7269eacc1fb5f4e5a950957001ffbd736f4b626e00497e21632c25868732f9a4  changes/build/external-links.mjs" | sha256sum -c -
-          echo "6b12834e4ecf9afa3622348d019fc7a8c012a0f996dba62d344396a872b6c840  changes/launcher/profile-pin.mjs" | sha256sum -c -
+          echo "5eeeee852439ff20f6ebe7a56792d138e9c9613a09fef5718975b0b404c92651  changes/build/external-links.mjs" | sha256sum -c -
+          echo "bc13c3e4515a031d4c8b5c8ed1367d83f617c6981bf537fef6c71210ee3f8c1f  changes/launcher/profile-pin.mjs" | sha256sum -c -
           echo "1f6da5a014e1cfd0493e2900d47f7854541e614742cbdf3327c1041df895bbfa  changes/shortcuts/removal.mjs" | sha256sum -c -
           echo "830ec5e075ff02e44206ad456d4b82c09c19f230b6eb783299584714f16e68a2  changes/shortcuts/title-controls.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256

@@ -27,7 +27,7 @@ function readLauncherState(response: string) {
       current.slice(mixPrefix.length);
   const validCode = (value: string) => typeof value === 'string' &&
       value.length === colours.length && /^\d+$/.test(value) &&
-      value.split('').every((digit, part) => !!colours[part]![Number(digit)]);
+      value.split('').every((digit, part) => !!colours[part][Number(digit)]);
   if (icons.length !== 3 ||
       new Set(icons.map(icon => icon.name)).size !== icons.length ||
       !icons.every(icon => typeof icon.name === 'string' &&
@@ -57,15 +57,15 @@ function colourOptions(icons: LauncherChoice[], colours: string[][]) {
   return colours.map((row, index) => {
     const labels = row.map(() => [] as string[]);
     for (const icon of icons) {
-      labels[Number(icon.code[index])]!.push(icon.label);
+      labels[Number(icon.code[index])].push(icon.label);
     }
     const options = row.map((hex, digit) => ({
-      label: labels[digit]!.join(' / ') + ' #' + hex,
+      label: labels[digit].join(' / ') + ' #' + hex,
       src: svgPrefix + btoa(
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">' +
           '<rect width="1" height="1" fill="#' + hex + '"/></svg>'),
     }));
-    return {index, label: partLabels[index]!, options};
+    return {index, label: partLabels[index], options};
   });
 }
 
@@ -146,7 +146,7 @@ export class LauncherIcons {
   private renderIcon(code: string): string {
     let part = 0;
     return svgPrefix + btoa(this.svg.replace(fill, () => {
-      const hex = this.colours[part]![Number(code[part])];
+      const hex = this.colours[part][Number(code[part])];
       ++part;
       return 'fill="#' + hex + '"';
     }));
