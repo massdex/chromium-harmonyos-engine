@@ -1,0 +1,104 @@
+// Node 24 on HarmonyOS. Drive the actual staged Chromium Settings header.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {test} from 'node:test'
+import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
+
+function stageSettings() {
+  const files=new Map()
+  installShortcutEditor((path,hash,changes)=>{
+    if (!path.includes('/app_settings/')) return
+    let body=readFileSync(process.argv[2]+'/'+path,'utf8')
+    for(const [from,to] of changes) {
+      assert.equal(body.split(from).length,2,path)
+      body=body.replace(from,()=>to)
+    }
+    files.set(path.split('/').pop(),body)
+  })
+  return files
+}
+
+/** Run the settings entry through the same Chromium element harness as Apps. */
+export async function checkSettings({component,mocks,events,app,picture}) {
+  const files=stageSettings()
+  const native=files.get('web_app_settings_ui.cc')
+  await test('The settings host derives the app from the committed URL and guards the dialog',()=>{
+    for(const token of ['GetLastCommittedURL()', 'GetAppIdFromAppSettingsUrl(url)',
+        'CanEditShortcut(profile, id)', 'args.size() == 2', 'id != CurrentApp()',
+        'HasTransientUserActivation()', 'contents->GetTopLevelNativeWindow()',
+        'OnJavascriptDisallowed()', 'weak_.InvalidateWeakPtrs()', 'editing_ = true;']) {
+      assert(native.includes(token),token)
+    }
+    assert(!native.includes('args[2]'))
+    assert.equal(native.split('ShowSettingsShortcutDialog(').length,2)
+    assert.match(files.get('app.html.ts'),/id="editApp"[^]*id="uninstall-button"/)
+    assert.match(files.get('app.css'),/#appActions\s*{[^}]*flex-wrap: wrap/)
+  })
+  const tick=()=>new Promise(resolve=>setImmediate(resolve))
+  const source=files.get('app.ts')
+  for(const [,key] of source.matchAll(/^import '([^']+)';/gm))mocks[key]??={}
+  const listen={addListener(){}}
+  const handler={getApp:async id=>({app:{id,title:app.name,publisherId:''}}),getApps:async()=>({apps:[]})}
+  const callbackRouter={onAppChanged:listen,onAppRemoved:listen}
+  const requests=[]
+  let response='{}'
+  mocks['chrome://resources/js/cr.js']={sendWithPromise:(...args)=>{
+    requests.push(args)
+    return response
+  }}
+  mocks['chrome://resources/js/assert.js']={assert}
+  mocks['chrome://resources/js/load_time_data.js']={loadTimeData:{getBoolean:()=>false,getString:()=>''}}
+  mocks['chrome://resources/cr_components/app_management/app_management.mojom-webui.js']={
+    browserProxyFactory:{getInstance:()=>({handler,callbackRouter})}
+  }
+  mocks['chrome://resources/cr_components/app_management/util.js']={getAppIcon:()=>app.iconUrl}
+  mocks['chrome://resources/cr_elements/i18n_mixin_lit.js']={I18nMixinLit:base=>class extends base { i18n(key){return key} }}
+  mocks['./web_app_settings_utils.js']={createDummyApp:()=>({})}
+  mocks['./app.css.js']={getCss:()=>[]}
+  mocks['./app.html.js']=component('app.html.ts',files.get('app.html.ts'))
+  const {AppElement}=component('app.ts',source)
+  const settings=new AppElement()
+  const edit=()=>events(settings.render(),'click')[0]
+  await test('Settings shows Edit, passes no ID, waits for close and refreshes the title and icon',async()=>{
+    settings.isConnected=true
+    settings.connectedCallback()
+    await tick()
+    assert.deepEqual(requests,[['appAppearance','read']])
+    assert.equal(settings.getTitle_(),app.name)
+    assert.equal(edit(),settings.onEditClick_)
+    let finish
+    response=new Promise(resolve=>{finish=resolve})
+    edit().call(settings)
+    edit().call(settings)
+    assert.deepEqual(requests.slice(1),[['appAppearance','edit']])
+    assert(settings.editing_)
+    finish(JSON.stringify({name:'My app',icon:picture.src}))
+    await tick()
+    assert.equal(settings.getTitle_(),'My app')
+    assert(settings.render().values.includes(picture.src))
+    assert(!settings.editing_)
+  })
+  await test('Settings ignores stale and rejected replies and hides Edit for an unavailable app',async()=>{
+    response=Promise.reject(new Error('no parent'))
+    edit().call(settings)
+    await tick()
+    assert.equal(settings.getTitle_(),'My app')
+    assert(!settings.editing_)
+    response=JSON.stringify({name:'stale',icon:'https://invalid.example'})
+    edit().call(settings)
+    settings.isConnected=false
+    await tick()
+    assert.equal(settings.getTitle_(),'My app')
+    settings.isConnected=true
+    response=''
+    edit().call(settings)
+    await tick()
+    assert.equal(settings.getTitle_(),app.name)
+    assert(!settings.render().values.includes(picture.src))
+    assert(!settings.editable_)
+    assert.notEqual(edit(),settings.onEditClick_)
+    const count=requests.length
+    settings.onEditClick_()
+    assert.equal(requests.length,count)
+  })
+}

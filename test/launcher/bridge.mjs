@@ -48,8 +48,7 @@ if (css.includes('padding-block:') &&
 if (!/launcherIconRow .flex\s*\{[^}]*flex-basis: auto/.test(css)) mismatches.push('intrinsic label')
 assert.deepEqual(mismatches,[],'Use Chromium row spacing and icon slots')
 
-// Control ownership must stay with the system until it acknowledges hiding
-// the native buttons. Never let a private dock request reach the normal path.
+// Keep native buttons and the system hover menu throughout the window's lifetime.
 const controls=files.get('browser_frame_view_ohos.cc')||''
 const command=files.get('execute_command_singleton.cc')||''
 const dock=command.split('case CommandType::kNewWindow:')[1]?.split('case CommandType::')[0]||''
@@ -58,32 +57,27 @@ assert.match(dock,/!param.url.empty\(\) \|\| param.is_webapp/)
 assert.match(dock,/IsCommandEnabled\(IDC_NEW_INCOGNITO_WINDOW\)/)
 assert.match(dock,/IDC_NEW_INCOGNITO_WINDOW, WindowOpenDisposition::kOffTheRecord/)
 assert.match(dock,/break;\s*\}\s*result->ret_code = 0;\s*executor->CreateNewWindow/)
-assert.match(controls,/GetIsWebAppType\(\) &&\s*!browser_view->GetSupportsTabStrip\(\)/)
-assert.match(controls,/hidden \? Controls::kChromium : Controls::kUnavailable/)
-assert.match(controls,/return controls_ == Controls::kChromium &&\s*GetBrowserView\(\)->ShouldDrawWebAppFrameToolbar/)
-assert.match(controls,/return OpaqueBrowserFrameView::GetCaptionButtonBounds\(\)/)
-assert.match(controls,/kMaximize,\s*views::FrameButton::kMinimize,\s*views::FrameButton::kClose/)
-assert(controls.includes('FrameButtonStyle::kMdButton'))
-assert(controls.includes('weak_factory_.GetWeakPtr()'))
+assert(controls.includes('CaptionButtonsRegionWidth()'))
+assert(controls.includes('caption_button_rect.IsEmpty() && GetBrowserView()->GetIsWebAppType()'))
+assert(!controls.includes('ShouldShowCaptionButtons()'))
+assert(!controls.includes('RequestAppControls'))
+for (const glyph of ['chrome_minimize.icon','window_control_minimize_old.icon']) {
+  assert(!files.has(glyph))
+}
 const adapter=files.get('web_app_adapter.cc')
-assert(adapter.includes('"WebAppAdapter.UseAppControls"'))
+assert(!adapter.includes('UseAppControls'))
 const edit=adapter.split('void WebAppAdapter::EditApp(')[1].split('\n}')[0]
 assert(edit.includes('GetJSFunction("WebAppAdapter.EditApp")'))
 assert(!edit.includes('CreateDesktopShortcut'))
 assert.match(edit,/if \(!func\) \{\s+reply\(false\);\s+return;/)
 assert(edit.includes('InvokeAsync<void>(shortcut, reply)'))
-// Align the symbol inside its canvas, leaving the actual hit box alone.
-const line=files.get('chrome_minimize.icon')||''
-const coords=[...line.matchAll(/^(?:MOVE_TO|ARC_TO), [^\n]*?, (\d+),$/gm)]
-    .map(m=>Number(m[1]))
-assert.deepEqual(coords,[13,12,11,13],'minimize stroke centred on 12/24')
-const legacy=files.get('window_control_minimize_old.icon')||''
-const bars=[...legacy.matchAll(/CANVAS_DIMENSIONS, (\d+),\s*MOVE_TO, 1, ([\d.]+)f?,\s*R_H_LINE_TO, \d+,\s*R_V_LINE_TO, (\d+),/g)]
-assert.equal(bars.length,2)
-for(const [,size,y,h] of bars) assert.equal(Number(y)*2+Number(h),Number(size))
 const toolbar=files.get('web_app_toolbar_button_container.cc')||''
 assert.match(toolbar,/!BUILDFLAG\(IS_OHOS\) &&\s*base::FeatureList::IsEnabled\(features::kWebAppInstallDialog\)/)
 const title=files.get('browser_view.cc')||''
+assert.match(title,/if \(UseWebAppTitle\(\*this\)\) \{[^}]+kMinDecorHeight = 37;[^}]+std::max\(kMinDecorHeight, info.toolbar_minimum_height\)/)
+assert.match(title,/UseWebAppTitle\(\*this\) && ShouldDrawWebAppFrameToolbar\(\)\) \{\s*caption_row = web_app_frame_toolbar_\.get\(\);/)
+assert(title.includes('->AlignSystemCaptionButtons(*caption_row)'))
+assert(title.includes('if (!browser_widget_->IsFullscreen())'))
 assert.match(title,/class WebAppTitle : public views::Label/)
 assert(title.includes('GetWindowAppIcon()'))
 assert.match(title,/kIconSize = gfx::kFaviconSize/)

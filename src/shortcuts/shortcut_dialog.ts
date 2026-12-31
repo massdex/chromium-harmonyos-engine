@@ -7,21 +7,24 @@ import type {CrDialogElement} from '//resources/cr_elements/cr_dialog/cr_dialog.
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import type {AppInfo, ShortcutStyle} from './app_home.mojom-webui.js';
-import {browserProxyFactory, ShortcutPreview} from './app_home.mojom-webui.js';
+import {browserProxyFactory, ShortcutLaunch, ShortcutPreview} from './app_home.mojom-webui.js';
+import {editLabel, parseAppearance, png} from './shortcut_appearance.js';
 import {getCss} from './shortcut_dialog.css.js';
 import {getHtml} from './shortcut_dialog.html.js';
 
-/** Use the same action label on the Apps menu and dialog. */
-export const editLabel = 'Edit';
 // StoreKit SDK 26 checkPinShortcutPermitted(label). Match kMaxShortcutNameUnits.
 const nameLimit = 255;
 const text = {
   nameLimit,
   name: 'App name',
   save: 'Save',
-  replace: 'Update desktop shortcut',
+  question: 'Update desktop shortcut too?',
+  replace: 'Update shortcut',
+  local: 'Chromium only',
+  back: 'Back',
   replaceNote: 'HarmonyOS will ask to remove the old shortcut and add its replacement. The app stays installed.',
-  editNote: 'Saves in this Chromium profile. Your website and sign-in stay the same.',
+  editNote: 'When you save, you can also update your desktop shortcut.',
+  localNote: 'Saves in Chromium only. No desktop shortcut could be verified for this profile. To add one, use Create shortcut in Apps.',
   badName: `Enter an app name of up to ${nameLimit} characters.`,
   saveError: 'Could not save changes. Try again.',
   title: 'Create shortcut',
@@ -58,22 +61,13 @@ interface Draft {
   style: ShortcutStyle;
 }
 
-function png(src: string): string {
-  return /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(src) ? src : '';
-}
-
 /** Read this profile's saved app label and optional rendered icon. */
 export async function pinnedShortcut(id: string):
     Promise<{name: string, icon: string}|undefined> {
   try {
     const {preview} =
         await handler().getShortcutPreview(id, ShortcutPreview.kPinned, 0);
-    if (preview) {
-      const saved: {name: string, icon: string} = JSON.parse(preview);
-      if (typeof saved.name === 'string' && typeof saved.icon === 'string') {
-        return {name: saved.name, icon: png(saved.icon)};
-      }
-    }
+    return parseAppearance(preview);
   } catch {
     // Keep Chromium's original app identity if the local record is unavailable.
   }
@@ -113,7 +107,7 @@ export class ShortcutDialogElement extends CrLitElement {
   private app!: AppInfo;
   private editing = false;
   private label = '';
-  private replacePin = false;
+  private confirming = false;
   private draft?: Draft;
   private photo?: Picture;
   private choice = original();
@@ -129,7 +123,7 @@ export class ShortcutDialogElement extends CrLitElement {
 
   async edit(app: AppInfo, editing: boolean, refresh?: () => void) {
     this.app = app;
-    this.editing = editing && !app.editOnOpen;
+    this.editing = editing && app.shortcutLaunch !== ShortcutLaunch.kInstall;
     this.label = app.name;
     this.refresh = refresh;
     document.body.appendChild(this);
@@ -164,9 +158,10 @@ export class ShortcutDialogElement extends CrLitElement {
   override disconnectedCallback() {
     if (!this.submitted) {
       this.discard_();
-      if (this.app.editOnOpen) {
-        handler().cancelInstallShortcut();
-      }
+    }
+    if (this.app.shortcutLaunch === ShortcutLaunch.kSettings ||
+        (!this.submitted && this.app.shortcutLaunch === ShortcutLaunch.kInstall)) {
+      handler().closeShortcutDialog();
     }
     super.disconnectedCallback();
   }
@@ -228,11 +223,6 @@ export class ShortcutDialogElement extends CrLitElement {
     this.requestUpdate();
   }
 
-  onReplaceChange(event: Event) {
-    this.replacePin = (event.target as HTMLInputElement).checked;
-    this.requestUpdate();
-  }
-
   private validName_(): boolean {
     return !this.editing || (!!this.label.trim() && this.label.length <= nameLimit &&
         !Array.from(this.label).some(c => c.charCodeAt(0) < 32) &&
@@ -240,7 +230,44 @@ export class ShortcutDialogElement extends CrLitElement {
   }
 
   async onCreateClick() {
-    if (!this.draft || this.reading || this.submitted || !this.validName_() ||
+    if (this.confirming) {
+      return;
+    }
+    if (this.editing && this.draft?.canReplace) {
+      if (!this.reading && !this.submitted && !this.view().invalid) {
+        this.error = '';
+        this.confirming = true;
+        this.requestUpdate();
+        await this.updateComplete;
+        this.shadowRoot.querySelector<HTMLElement>('#back')?.focus();
+      }
+      return;
+    }
+    await this.submit_(false);
+  }
+
+  onBackClick() {
+    if (!this.submitted) {
+      this.confirming = false;
+      this.error = '';
+      this.requestUpdate();
+    }
+  }
+
+  async onLocalClick() {
+    if (this.confirming) {
+      await this.submit_(false);
+    }
+  }
+
+  async onReplaceClick() {
+    if (this.confirming && this.editing && this.draft?.canReplace) {
+      await this.submit_(true);
+    }
+  }
+
+  private async submit_(replacePin: boolean) {
+    if (!this.isConnected || !this.draft || this.reading || this.submitted || !this.validName_() ||
         (this.choice.background === 2 && !hex(this.rgb))) {
       return;
     }
@@ -250,7 +277,7 @@ export class ShortcutDialogElement extends CrLitElement {
       const {scheduled} = await handler().createStyledShortcut(
           this.app.id, this.choice, this.editing ? {
             name: this.label.trim(),
-            replacePin: !!this.draft.canReplace && this.replacePin,
+            replacePin,
           } : null);
       if (!scheduled) {
         throw new Error(text.pinError);
@@ -299,7 +326,8 @@ export class ShortcutDialogElement extends CrLitElement {
     const picture = s.original ? this.draft?.site : this.photo;
     // An install's automatic tile is still in memory. The file may be
     // absent or belong to an earlier pin of the same app.
-    const install = this.app.editOnOpen;
+    const install = this.app.shortcutLaunch === ShortcutLaunch.kInstall;
+    const hosted = this.app.shortcutLaunch !== ShortcutLaunch.kGrid;
     const preview = install ? this.app.iconUrl : this.draft?.native;
     const src = (native && png(preview || '')) ||
         png(picture?.src || '') || this.app.iconUrl;
@@ -313,15 +341,15 @@ export class ShortcutDialogElement extends CrLitElement {
     const notice = this.error || invalid || (opaque ? text.opaque : '');
     const busy = this.reading || this.submitted || !this.draft;
     return {
-      text, colours, tile, src, background, notice, chosen, busy, install,
+      text, colours, tile, src, background, notice, chosen, busy, hosted,
       invalid: !!invalid,
       editing: this.editing,
-      title: this.editing ? editLabel : text.title,
+      title: this.confirming ? text.question : this.editing ? editLabel : text.title,
       button: this.editing ? text.save : text.create,
       name: this.label,
       origin: this.editing && this.app.startUrl ? new URL(this.app.startUrl).origin : '',
       canReplace: this.editing && !!this.draft?.canReplace,
-      replacePin: this.replacePin,
+      confirming: this.confirming,
       mode: s.background,
       side: s.side,
       rgb: this.rgb,

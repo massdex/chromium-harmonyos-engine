@@ -1,0 +1,186 @@
+// Chromium 159. App Settings owns its button and never accepts an app id,
+// URL, profile or shortcut data from its renderer.
+
+const handler = `class LocalAppearanceHandler final : public content::WebUIMessageHandler {
+ public:
+  void RegisterMessages() override {
+    web_ui()->RegisterMessageCallback(
+        "appAppearance", base::BindRepeating(&LocalAppearanceHandler::Handle,
+                                              base::Unretained(this)));
+  }
+
+  void OnJavascriptDisallowed() override {
+    weak_.InvalidateWeakPtrs();
+    editing_ = false;
+  }
+
+ private:
+  webapps::AppId CurrentApp() {
+    const auto& url = web_ui()->GetWebContents()->GetLastCommittedURL();
+    if (!url.SchemeIs("chrome") ||
+        url.host() != chrome::kChromeUIWebAppSettingsHost) {
+      return {};
+    }
+    auto id = web_app::GetAppIdFromAppSettingsUrl(url);
+    auto* profile = Profile::FromWebUI(web_ui());
+    if (id.empty() || !web_app::internals::CanEditShortcut(profile, id)) {
+      return {};
+    }
+    return id;
+  }
+
+  void Handle(const base::ListValue& args) {
+    if (args.empty() || !args[0].is_string()) {
+      return;
+    }
+    AllowJavascript();
+    const auto* action = args.size() == 2 ? args[1].GetIfString() : nullptr;
+    const auto id = CurrentApp();
+    if (!action || id.empty() || editing_) {
+      ResolveJavascriptCallback(args[0], base::Value(""));
+      return;
+    }
+    const auto& callback = args[0].GetString();
+    if (*action == "read") {
+      Read(callback, id, "");
+      return;
+    }
+    auto* contents = web_ui()->GetWebContents();
+    const auto parent = contents->GetTopLevelNativeWindow();
+    if (*action != "edit" || !parent ||
+        !contents->GetPrimaryMainFrame()->HasTransientUserActivation()) {
+      RejectJavascriptCallback(args[0], base::Value(""));
+      return;
+    }
+    editing_ = true;
+    web_app::internals::ShowSettingsShortcutDialog(
+        Profile::FromWebUI(web_ui()), id, parent,
+        base::BindOnce(&LocalAppearanceHandler::Read, weak_.GetWeakPtr(),
+                       callback, id));
+  }
+
+  // On dialog close read the same profile's committed state, including after
+  // cancellation. Never trust an appearance passed in a dialog return value.
+  void Read(const std::string& callback, const webapps::AppId& id,
+            const std::string&) {
+    editing_ = false;
+    if (id != CurrentApp()) {
+      ResolveJavascriptCallback(base::Value(callback), base::Value(""));
+      return;
+    }
+    web_app::internals::ReadLocalAppearance(
+        Profile::FromWebUI(web_ui()), id,
+        base::BindOnce(&LocalAppearanceHandler::Reply, weak_.GetWeakPtr(),
+                       callback, id));
+  }
+
+  void Reply(const std::string& callback, const webapps::AppId& id,
+             std::string value) {
+    // An eligible app can have no override yet. Reserve "" for unavailable.
+    if (id != CurrentApp()) {
+      value.clear();
+    } else if (value.empty()) {
+      value = "{}";
+    }
+    ResolveJavascriptCallback(base::Value(callback), base::Value(std::move(value)));
+  }
+
+  bool editing_ = false;
+  base::WeakPtrFactory<LocalAppearanceHandler> weak_{this};
+};
+
+`
+
+const actions = `  protected readonly editLabel_ = editLabel;
+  protected accessor editable_: boolean = false;
+  protected accessor editing_: boolean = false;
+  protected accessor local_: ReturnType<typeof parseAppearance>;
+  private revision_ = 0;
+
+  protected onEditClick_() {
+    if (this.editable_ && !this.editing_) {
+      void this.appearance_('edit');
+    }
+  }
+
+  private async appearance_(action: 'read'|'edit') {
+    const id = this.app_.id;
+    const revision = ++this.revision_;
+    this.editing_ = action === 'edit';
+    try {
+      const value = await sendWithPromise<string>('appAppearance', action);
+      if (this.isConnected && this.app_.id === id && revision === this.revision_) {
+        this.editable_ = !!value;
+        this.local_ = parseAppearance(value);
+      }
+    } catch {
+      // A dismissed or detached window leaves the last appearance unchanged.
+    } finally {
+      if (revision === this.revision_) {
+        this.editing_ = false;
+      }
+    }
+  }
+
+`
+
+/** Place Edit beside Uninstall and reuse the browser-owned Apps dialog. */
+export function patchAppSettings(stage) {
+  const ui = 'chrome/browser/resources/app_settings/'
+  stage('chrome/browser/ui/webui/app_settings/web_app_settings_ui.cc', '82ea8cca68f08fbe2abca2d23ec5ca2e7950deb9af296334eca62b50816ee1c8', [
+    ['#include "chrome/browser/profiles/profile.h"',
+     `#include "base/functional/bind.h"
+#include "base/memory/weak_ptr.h"
+#include "base/values.h"
+#include "chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_ui_message_handler.h"
+#include "chrome/browser/profiles/profile.h"`],
+    ['class WebAppSettingsWindowDelegate', handler + 'class WebAppSettingsWindowDelegate'],
+    ['  AddAppManagementStrings(html_source);',
+     `  AddAppManagementStrings(html_source);
+  web_ui->AddMessageHandler(std::make_unique<LocalAppearanceHandler>());`]
+  ])
+  stage(ui + 'BUILD.gn', '29af89da5c76547b64228983ebc9e417b70507f1771ddfe2e4c88fee8e2d6f8e', [
+    ['    "app.ts",', '    "app.ts",\n    "shortcut_appearance.ts",']
+  ])
+  stage(ui + 'app.ts', '405c4bfeefb4bb90debce26a78aed1be9003b0ef38ba4e89574defa4a40ed136', [
+    ["import './uninstall_button.js';", `import 'chrome://resources/cr_elements/cr_button/cr_button.js';
+import './uninstall_button.js';`],
+    ['import {loadTimeData} from', `import {sendWithPromise} from 'chrome://resources/js/cr.js';
+import {loadTimeData} from`],
+    ['import {createDummyApp} from', `import {editLabel, parseAppearance} from './shortcut_appearance.js';
+import {createDummyApp} from`],
+    ['      iconUrl_: {type: String},', `      iconUrl_: {type: String},
+      editable_: {type: Boolean},
+      editing_: {type: Boolean},
+      local_: {type: Object},`],
+    ['  override connectedCallback()', actions + '  override connectedCallback()'],
+    ['      this.hidden = false;', '      this.hidden = false;\n      void this.appearance_(\'read\');'],
+    ["    return this.app_.title || '';", "    return this.local_?.name || this.app_.title || '';"]
+  ])
+  stage(ui + 'app.html.ts', '18e45eb90b7c66576f2602dc9e75da1d8293138282b896dc4dd6bad4573e3735', [
+    ['${this.iconUrl_}', '${this.local_?.icon || this.iconUrl_}'],
+    ['    <app-management-uninstall-button', `    <div id="appActions">
+      \${this.editable_ ? html\`
+        <cr-button id="editApp" ?disabled="\${this.editing_}"
+            @click="\${this.onEditClick_}">\${this.editLabel_}</cr-button>
+      \` : ''}
+      <app-management-uninstall-button`],
+    ['    </app-management-uninstall-button>', '      </app-management-uninstall-button>\n    </div>']
+  ])
+  stage(ui + 'app.css', '10e73e25daa60f68710cd247ad3d361bd89a1ac6e44673d5dcf92a7247b98de5', [
+    ['#headerLine {', '#headerLine {\n  flex-wrap: wrap;\n  row-gap: 8px;'],
+    ['#uninstall-button {\n  /* Push the button to the right in flex layout. */',
+     `#headerLine h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#appActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;`]
+  ])
+}

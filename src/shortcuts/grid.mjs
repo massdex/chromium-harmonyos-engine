@@ -16,8 +16,10 @@ export function patchApps(stage) {
     ['import {CrLitElement} from',
      `import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {CrLitElement} from`],
+    ['browserProxyFactory, RunOnOsLoginMode}', 'browserProxyFactory, RunOnOsLoginMode, ShortcutLaunch}'],
     ['import {UserDisplayMode} from',
-     `import {editLabel, pinnedShortcut, showShortcutDialog} from './shortcut_dialog.js';
+     `import {editLabel} from './shortcut_appearance.js';
+import {pinnedShortcut, showShortcutDialog} from './shortcut_dialog.js';
 import {UserDisplayMode} from`],
     ['      appInfo: {type: Object},',
      `      appInfo: {type: Object},
@@ -29,7 +31,7 @@ import {UserDisplayMode} from`],
   private revision_ = 0;
 
   accessor appInfo: AppInfo = {
-    editOnOpen: false,
+    shortcutLaunch: ShortcutLaunch.kGrid,
     canEditShortcut: false,`],
     ['  closeContextMenu() {',
      `  override updated(changed: PropertyValues<this>) {
@@ -111,6 +113,7 @@ import {UserDisplayMode} from`],
   stage('chrome/browser/resources/app_home/BUILD.gn', '74e6dd528f23ad897c7573e8173fe6edca222f0064d912bf9ef9f1577601d5b1', [
     ['    "app_item.ts",',
      `    "app_item.ts",
+    "shortcut_appearance.ts",
     "shortcut_dialog.ts",
     "shortcut_dialog.html.ts",`],
     ['    "app_item.css",',

@@ -24,129 +24,16 @@ function patchDock(stage) {
   ])
 }
 
-// Keep WindowKit controls until the shell has hidden them for this widget.
-// Chromium already owns sizing, hit testing, accessibility and all four actions.
-const caption = `void BrowserFrameViewOhos::RequestAppControls() {
-  if (!app_frame_ || controls_ != Controls::kSystem ||
-      !GetBrowserView()->ShouldDrawWebAppFrameToolbar() ||
-      GetClientFrameElementInfo().toolbar_minimum_height <= 0) {
-    return;
-  }
-  auto* window = GetBrowserView()->GetNativeWindow();
-  auto* host = window ? window->GetHost() : nullptr;
-  if (!host || !host->GetAcceleratedWidget()) {
-    return;
-  }
-  controls_ = Controls::kPending;
-  using ohos::adapter::WebAppAdapter;
-  WebAppAdapter::GetInstance().UseAppControls(
-      host->GetAcceleratedWidget(),
-      WebAppAdapter::ReplyOnce<bool>(base::BindPostTaskToCurrentDefault(
-          base::BindOnce(&BrowserFrameViewOhos::OnAppControls,
-                         weak_factory_.GetWeakPtr()))));
-}
-
-void BrowserFrameViewOhos::OnAppControls(bool hidden) {
-  controls_ = hidden ? Controls::kChromium : Controls::kUnavailable;
-  if (hidden) {
-    InvalidateLayout();
-    SchedulePaint();
-  }
-}
-
-bool BrowserFrameViewOhos::ShouldShowCaptionButtons() const {
-  return controls_ == Controls::kChromium &&
-         GetBrowserView()->ShouldDrawWebAppFrameToolbar();
-}
-
-OpaqueBrowserFrameView::FrameButtonStyle
-BrowserFrameViewOhos::GetFrameButtonStyle() const {
-  // InitViews picks a concrete button class once, before the shell replies.
-  return app_frame_ ? FrameButtonStyle::kMdButton
-                    : OpaqueBrowserFrameView::GetFrameButtonStyle();
-}
-
-bool BrowserFrameViewOhos::IsFrameCondensed() const {
-  // Keep the existing borderless content bounds when buttons become visible.
-  return app_frame_ || OpaqueBrowserFrameView::IsFrameCondensed();
-}
-
-int BrowserFrameViewOhos::GetTopAreaHeight() const {
-  const int height = OpaqueBrowserFrameView::GetTopAreaHeight();
-  // The condensed layout adds the frame shadow back to the hit target.
-  if (!ShouldShowCaptionButtons()) {
-    return height;
-  }
-  return std::max(
-      0, height - OpaqueBrowserFrameViewLayout::kFrameShadowThickness);
-}
-
-`
-
+// WindowKit owns the glyphs, hit targets and maximize hover panel.
+// Retain the port's native measurements even during a frame rebuild.
 function patchFrame(stage) {
-  const frame = 'chrome/browser/ui/views/frame/browser_frame_view_ohos.'
-  stage(frame+'h', 'c9b1f5ccd2a4bac25cb3271aaaf1de3b93a43f04b15a1dc80f3655671fd6c0e0', [
-    ['#include "chrome/browser/ui/views/frame/browser_widget.h"', `#include "base/memory/weak_ptr.h"
-#include "chrome/browser/ui/views/frame/browser_widget.h"`],
-    ['  bool CaptionButtonsOnLeadingEdge()', `  bool ShouldShowCaptionButtons() const override;
-  FrameButtonStyle GetFrameButtonStyle() const override;
-  bool IsFrameCondensed() const override;
-  int GetTopAreaHeight() const override;
-  bool CaptionButtonsOnLeadingEdge()`],
-    ['  int CaptionButtonsRegionWidth() const;', `  enum class Controls { kSystem, kPending, kChromium, kUnavailable };
-  void RequestAppControls();
-  void OnAppControls(bool hidden);
-  int CaptionButtonsRegionWidth() const;
-
-  const bool app_frame_;
-  Controls controls_ = Controls::kSystem;`],
-    ['  SkColor status_bar_color_ = SK_ColorTRANSPARENT;', `  SkColor status_bar_color_ = SK_ColorTRANSPARENT;
-  base::WeakPtrFactory<BrowserFrameViewOhos> weak_factory_{this};`]
-  ])
-  stage(frame+'cc', 'e961e21da7542875f0c8d98aa161131cbdeeaf887dad8940a690514e3363312d', [
-    ['#include "base/i18n/rtl.h"', `#include <algorithm>
-
-#include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
-#include "base/task/bind_post_task.h"`],
-    ['#include "ohos/adapter/window/app_window_adapter.h"', `#include "ohos/adapter/web_app/web_app_adapter.h"
-#include "ohos/adapter/window/app_window_adapter.h"`],
-    ['    : OpaqueBrowserFrameView(widget, browser_view, layout) {}',
-     `    : OpaqueBrowserFrameView(widget, browser_view, layout),
-      app_frame_(browser_view->GetIsWebAppType() &&
-                 !browser_view->GetSupportsTabStrip() &&
-                 !browser_view->AppUsesUnframedMode() &&
-                 ohos::adapter::ContextAdapter::GetInstance().IsPcMode()) {
-  if (app_frame_) {
-    // Keep Harmony's order, with restore replacing maximize when required.
-    layout->SetButtonOrdering({}, {views::FrameButton::kMaximize,
-                                   views::FrameButton::kMinimize,
-                                   views::FrameButton::kClose});
-  }
-}`],
-    ['void BrowserFrameViewOhos::OnPaint(gfx::Canvas* canvas) {',
-     caption + `void BrowserFrameViewOhos::OnPaint(gfx::Canvas* canvas) {
-  RequestAppControls();`],
-    ['  const int caption_width = CaptionButtonsRegionWidth();', `  if (controls_ == Controls::kChromium) {
-    return OpaqueBrowserFrameView::GetCaptionButtonBounds();
-  }
-  const int caption_width = CaptionButtonsRegionWidth();`]
-  ])
-}
-
-// Keep the glyph, its hit target and the other three controls independent.
-// These inputs are the rounded and legacy vector sets of the OHOS build.
-function patchSymbols(stage) {
-  const icons = 'ui/views/window/vector_icons/'
-  stage(icons+'chrome_minimize.icon', '91caff2e432ed951a55e4293dd6c32574921c537fbd3dc8366beab5354edb440', [
-    ['MOVE_TO, 5, 20,', 'MOVE_TO, 5, 13,'],
-    ['1, 4, 19,', '1, 4, 12,'],
-    ['1, 5, 18,', '1, 5, 11,'],
-    ['1, 19, 20,', '1, 19, 13,']
-  ])
-  stage(icons+'window_control_minimize_old.icon', 'ca147319d12dca6a1e41de72e9fc23602d05edb3fc7826a1864aff6cc6c3366d', [
-    ['MOVE_TO, 1, 20,', 'MOVE_TO, 1, 10.5f,'],
-    ['MOVE_TO, 1, 9,', 'MOVE_TO, 1, 5,']
+  stage('chrome/browser/ui/views/frame/browser_frame_view_ohos.cc', 'e961e21da7542875f0c8d98aa161131cbdeeaf887dad8940a690514e3363312d', [
+    ['    const auto display = display::Screen::Get()->GetDisplayNearestWindow(window);',
+     `    // The first layout may precede windowTitleButtonRectChange.
+    if (caption_button_rect.IsEmpty() && GetBrowserView()->GetIsWebAppType()) {
+      return kDefaultCaptionButtonWidth;
+    }
+    const auto display = display::Screen::Get()->GetDisplayNearestWindow(window);`]
   ])
   stage('chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc', '90fa928315b1393a135ad50d2dccb4431d00b808273e42e62160e682bf302faf', [
     ['  if (base::FeatureList::IsEnabled(features::kWebAppInstallDialog) &&',
@@ -230,6 +117,30 @@ function patchTitle(stage) {
 #include "ui/views/layout/layout_provider.h"`],
     ['// The visible height of the shadow above the tabs.',
      title + '// The visible height of the shadow above the tabs.'],
+    ['        web_app_frame_toolbar_->GetMinimumSize().height();',
+     `        web_app_frame_toolbar_->GetMinimumSize().height();
+    if (UseWebAppTitle(*this)) {
+      // WindowKit setWindowDecorHeight accepts 37..112 vp. The OHOS port
+      // maps the frame's DIP to vp, then converts for the current display.
+      constexpr int kMinDecorHeight = 37;
+      info.toolbar_minimum_height =
+          std::max(kMinDecorHeight, info.toolbar_minimum_height);
+    }`],
+    [`  if (GetIsNormalType() && !browser_widget_->IsFullscreen()) {
+    const views::View* caption_row = horizontal_tab_strip_region_view_.get();
+    if (ShouldDrawVerticalTabStrip()) {
+      caption_row = toolbar_.get();
+    }`,
+     `  if (!browser_widget_->IsFullscreen()) {
+    const views::View* caption_row = nullptr;
+    if (GetIsNormalType()) {
+      caption_row = horizontal_tab_strip_region_view_.get();
+      if (ShouldDrawVerticalTabStrip()) {
+        caption_row = toolbar_.get();
+      }
+    } else if (UseWebAppTitle(*this) && ShouldDrawWebAppFrameToolbar()) {
+      caption_row = web_app_frame_toolbar_.get();
+    }`],
     ['bool BrowserView::ShouldShowWindowIcon() const {',
      `bool BrowserView::ShouldShowWindowIcon() const {
   if (UseWebAppTitle(*this)) {
@@ -246,10 +157,9 @@ function patchTitle(stage) {
   ])
 }
 
-/** Route dock launches and fit the app icon, title and controls in the compact toolbar. */
+/** Route dock launches and align the PWA title with native HarmonyOS controls. */
 export function patchDesktopWindows(stage) {
   patchDock(stage)
   patchFrame(stage)
-  patchSymbols(stage)
   patchTitle(stage)
 }

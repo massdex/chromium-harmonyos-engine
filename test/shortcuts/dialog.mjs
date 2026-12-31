@@ -5,11 +5,13 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
-import {installHost} from '../../src/shortcuts/install.mjs'
+import {checkSettings} from './settings.mjs'
+import {shortcutHost} from '../../src/shortcuts/install.mjs'
 import {installShortcutEditor} from '../../src/shortcuts/edit.mjs'
 
 const ts=createRequire(import.meta.url)('typescript')
-const app={name:'Test app',editOnOpen:false,id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
+const launch={kGrid:0,kInstall:1,kSettings:2}
+const app={name:'Test app',shortcutLaunch:launch.kGrid,id:'a'.repeat(32),iconUrl:'chrome://app-icon/'+'a'.repeat(32)+'/64'}
 const picture={src:'data:image/png;base64,QUJD',automatic:'transparent'}
 const style={side:112,colour:0xfedcba,background:1,original:false,selection:0}
 const draft={native:'',style,site:picture,picture}
@@ -20,7 +22,7 @@ let submitted, count=0, active, pinned='', imported='', permitted=true
 const requests={kPinned:0,kEdit:1,kChoose:2,kDiscard:3}
 const handler={
   getApps:async()=>({appList:listing}),
-  cancelInstallShortcut(){cancelled++},
+  closeShortcutDialog(){cancelled++},
   async getShortcutPreview(id,request,selection) {
     assert.equal(id,app.id)
     if(request===requests.kDiscard) discarded.push(selection)
@@ -33,19 +35,30 @@ const handler={
     return {scheduled:permitted}
   }
 }
+const broadcasts=[]
+class Channel {
+  addEventListener(){}
+  removeEventListener(){}
+  postMessage(id){broadcasts.push(id)}
+}
 const elements=new Map()
 const dialog={open:true,close(){active.remove()},cancel(){active.remove()}}
 class Element {
-  shadowRoot={querySelector(selector){assert.equal(selector,'cr-dialog');return dialog}}
+  shadowRoot={querySelector(selector){
+    if (selector==='#back') return {focus(){active.focused='back'}}
+    assert.equal(selector,'cr-dialog')
+    return dialog
+  }}
   isConnected=false
   requestUpdate(){}
   updated(){}
+  connectedCallback(){}
   disconnectedCallback(){}
   addEventListener(){}
   remove(){this.isConnected=false;this.disconnectedCallback()}
 }
 const mocks={
-  './app_home.mojom-webui.js':{browserProxyFactory:{getInstance:()=>({handler})},ShortcutPreview:requests},
+  './app_home.mojom-webui.js':{browserProxyFactory:{getInstance:()=>({handler})},ShortcutPreview:requests,ShortcutLaunch:launch},
   'chrome://resources/lit/v3_0/lit.rollup.js':{CrLitElement:Element,html:(parts,...values)=>({parts,values})},
   './shortcut_dialog.css.js':{getCss:()=>[]},
   '//resources/cr_elements/cr_button/cr_button.js':{},
@@ -58,9 +71,10 @@ function component(file,source=readFileSync('src/shortcuts/'+file,'utf8')) {
   assert.equal(diagnostics.length,0)
   const exports={}
   runInNewContext(outputText,{
-    exports,URL,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
+    exports,URL,BroadcastChannel:Channel,require(key){assert(Object.hasOwn(mocks,key),key);return mocks[key]},
     customElements:{define:(name,ctor)=>elements.set(name,ctor)},
-    document:{
+    window:{},document:{
+      URL:'chrome://app-settings/'+app.id,
       querySelector:()=>null,removeEventListener:()=>{},
       createElement(name){const ctor=elements.get(name);assert(ctor,name);return new ctor()},
       body:{appendChild(item){active=item;item.isConnected=true;dialog.open=true}}
@@ -69,6 +83,7 @@ function component(file,source=readFileSync('src/shortcuts/'+file,'utf8')) {
   return exports
 }
 
+mocks['./shortcut_appearance.js']=component('shortcut_appearance.ts')
 mocks['./shortcut_dialog.html.js']=component('shortcut_dialog.html.ts')
 const exports=component('shortcut_dialog.ts')
 
@@ -173,15 +188,50 @@ console.log('Apps dialog restores, imports, cancels, resets, rejects stale reque
     assert(active.isConnected)
   }
   await save('  收件箱 📬  ')
+  assert.equal(active.view().title,'Update desktop shortcut too?')
+  assert.equal(active.focused,'back')
+  assert.equal(count,prior)
+  assert(active.isConnected)
+  const choices=()=>events(active.render(),'click').slice(-3)
+  const [back,,local]=choices()
+  await back.call(active)
+  assert(!active.view().confirming)
+  assert.equal(active.view().name,'  收件箱 📬  ')
+  await active.onReplaceClick()
+  assert.equal(prior,count)
+  await edit.create.call(active)
+  await edit.create.call(active) // Repeated Save cannot select the desktop action.
+  assert.equal(prior,count)
+  await local.call(active)
   assert.deepEqual(request,{name:'收件箱 📬',replacePin:false})
   assert.equal(count,prior+1)
   const next=await show(true)
-  assert.equal(active.view().replacePin,false)
-  events(active.render(),'change').at(-1).call(active,{target:{checked:true}})
+  assert(!active.view().confirming)
   await next.reset.call(active)
   assert.equal(active.view().name,app.name)
   await next.create.call(active)
+  const [,replace]=choices()
+  permitted=false
+  await replace.call(active)
+  assert(active.isConnected)
+  assert.equal(count,prior+1)
+  assert.match(JSON.stringify(active.render()),/Could not save/)
+  permitted=true
+  await Promise.all([replace.call(active),replace.call(active)])
   assert.deepEqual(request,{name:app.name,replacePin:true})
+  assert.equal(count,prior+2)
+  const cancel=await show(true)
+  await cancel.choose.call(active)
+  await cancel.create.call(active)
+  active.onCancelClick()
+  assert.equal(discarded.at(-1),19)
+  assert.equal(count,prior+2)
+  draft.canReplace=false
+  const localOnly=await show(true)
+  assert.match(JSON.stringify(active.render()),/No desktop shortcut could be verified/)
+  await localOnly.create.call(active)
+  assert.deepEqual(request,{name:'Old inbox',replacePin:false})
+  assert.equal(count,prior+3)
   delete draft.name
   delete draft.canReplace
 }
@@ -263,7 +313,7 @@ async function loadApps() {
 }
 await loadApps()
 assert.equal(active,undefined)
-listing=[{...app,editOnOpen:true}]
+listing=[{...app,shortcutLaunch:launch.kInstall}]
 await loadApps()
 assert(active instanceof elements.get('app-shortcut-dialog'),'Direct install missed the Chromium editor')
 controls=actions()
@@ -286,7 +336,7 @@ function editor() {
   return values[parts.findIndex(piece=>piece.endsWith('?hide-backdrop="'))]
 }
 
-await test('Only the page install fills its own window',async()=>{
+await test('Only a browser-hosted editor fills its own window',async()=>{
   await show()
   assert.equal(editor(),false)
   await loadApps()
@@ -299,7 +349,7 @@ await test('Only the page install fills its own window',async()=>{
 await test('Install host has no second close bar and matches the shared editor width',()=>{
   const css=readFileSync('src/shortcuts/shortcut_dialog.css','utf8')
   const width=Number(css.match(/--cr-dialog-width: min\((\d+)px/)[1])
-  const bounds=installHost.match(/set_dialog_size\(gfx::Size\((\d+), (\d+)\)\)/)
+  const bounds=shortcutHost.match(/gfx::Size size\((\d+), (\d+)\)/)
   assert.equal(Number(bounds[1]),width)
   assert(Number(bounds[2])<=width)
   // The pictured Apps dialog is 820 by 699 device pixels at this CSS width.
@@ -308,14 +358,14 @@ await test('Install host has no second close bar and matches the shared editor w
   assert.equal(Number(bounds[2]),measured+colourRow)
   assert.match(css,/cr-dialog\[hide-backdrop\]::part\(wrapper\)\s*\{[^}]*height:\s*100%/)
   assert.doesNotMatch(css,/::part\(body-container\)/,'Preserve Chromium scrolling')
-  assert.match(installHost,/set_show_close_button\(false\)/)
-  assert.match(installHost,/set_can_close\(true\)/)
+  assert.match(shortcutHost,/set_show_close_button\(false\)/)
+  assert.match(shortcutHost,/set_can_close\(true\)/)
 })
 
 await test('Automatic preview uses the pending tile before pinning, and the saved tile in Apps',async()=>{
   const pending='data:image/png;base64,UEFHRQ=='
   const saved='data:image/png;base64,U0FWRUQ='
-  listing=[{...app,editOnOpen:true,iconUrl:pending}]
+  listing=[{...app,shortcutLaunch:launch.kInstall,iconUrl:pending}]
   draft.style={...style,side:128,background:0,original:true}
   for (draft.native of ['',saved]) {
     await loadApps()
@@ -330,3 +380,35 @@ await test('Automatic preview uses the pending tile before pinning, and the save
   await show()
   assert.equal(active.view().src,saved)
 })
+
+await test('App settings shares the editor, displays saved artwork and closes on cancel or save',async()=>{
+  const closed=cancelled
+  listing=[{...app,shortcutLaunch:launch.kSettings,iconUrl:'data:image/png;base64,QUJD'}]
+  await loadApps()
+  assert(editor())
+  assert.equal(active.view().title,'Edit')
+  assert.equal(active.view().button,'Save')
+  assert.equal(active.view().src,draft.native)
+  active.onCancelClick()
+  assert.equal(cancelled,closed+1)
+  draft.canReplace=true
+  await loadApps()
+  events(active.render(),'input')[0].call(active,{target:{value:'Work'}})
+  await actions()[3].call(active)
+  assert(active.view().confirming)
+  await events(active.render(),'click').at(-2).call(active)
+  assert.deepEqual(request,{name:'Work',replacePin:true})
+  assert.equal(cancelled,closed+2)
+  assert.deepEqual(broadcasts,[app.id])
+  const grid=new AppListElement()
+  const first={...app,canEditShortcut:true}
+  grid.apps_=[first]
+  grid.onLocalEdit_({data:'unrelated'})
+  assert.equal(grid.apps_[0],first)
+  grid.onLocalEdit_({data:app.id})
+  assert.notEqual(grid.apps_[0],first)
+  assert.equal(grid.apps_[0].id,first.id)
+  delete draft.canReplace
+})
+
+await checkSettings({component,mocks,events,app,picture})

@@ -25,8 +25,6 @@ export function patchAdapter(stage) {
   // Never fall back to pinning if an older shell does not support editing.
   void EditApp(const DesktopShortcut& shortcut, std::function<void(bool)> reply);
 
-  void UseAppControls(int32_t widget, std::function<void(bool)> reply);
-
   void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
 
@@ -49,16 +47,6 @@ export function patchAdapter(stage) {
     return;
   }
   func->InvokeAsync<void>(shortcut, reply);
-}
-
-void WebAppAdapter::UseAppControls(int32_t widget,
-                                   std::function<void(bool)> reply) {
-  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.UseAppControls");
-  if (!func) {
-    reply(false);
-    return;
-  }
-  func->InvokeAsync<void>(widget, reply);
 }
 
 void WebAppAdapter::LauncherIcon(

@@ -386,10 +386,16 @@ void CreatePlatformShortcuts(`],
 installShortcutEditor(stage)
 patchAdapter(stage)
 installLauncherSettings(stage, readFileSync(new URL('../launcher/choices.ts', import.meta.url), 'utf8'))
-for (const file of ['shortcut_dialog.ts', 'shortcut_dialog.html.ts', 'shortcut_dialog.css']) {
-  const target = 'chrome/browser/resources/app_home/' + file
-  assert(!existsSync(target), target)
-  pending.set(target, readFileSync(new URL('../shortcuts/' + file, import.meta.url), 'utf8'))
+const shared = 'shortcut_appearance.ts'
+for (const page of ['app_home', 'app_settings']) {
+  const files = page === 'app_home' ? [
+    shared, 'shortcut_dialog.ts', 'shortcut_dialog.html.ts', 'shortcut_dialog.css'
+  ] : [shared]
+  for (const file of files) {
+    const target = 'chrome/browser/resources/' + page + '/' + file
+    assert(!existsSync(target), target)
+    pending.set(target, readFileSync(new URL('../shortcuts/' + file, import.meta.url), 'utf8'))
+  }
 }
 
 if (process.argv[2] === '--check-native') {

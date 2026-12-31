@@ -8,10 +8,10 @@ export function getHtml(
     this: ShortcutDialogElement, view: ReturnType<ShortcutDialogElement['view']>) {
   return html`
     <cr-dialog show-on-attach ignore-enter-key .noCancel="${view.submitted}"
-        ?hide-backdrop="${view.install}" @close="${this.onClose}">
+        ?hide-backdrop="${view.hosted}" @close="${this.onClose}">
       <div slot="title">${view.title}</div>
       <div slot="body">
-        <div class="row">
+        <div class="row" ?hidden="${view.confirming}">
           ${view.editing ? html`
             <label class="edit-name">
               ${view.text.name}
@@ -23,6 +23,11 @@ export function getHtml(
             ${view.text.choose}
           </cr-button>
         </div>
+        ${view.confirming ? html`
+          <div class="summary">
+            <span class="name" dir="auto">${view.name.trim()}</span>
+            <span class="origin" dir="ltr">${view.origin}</span>
+          </div>` : ''}
         <div class="preview">
           ${[0, 1].map(() => html`
             <div class="surface">
@@ -32,7 +37,7 @@ export function getHtml(
               </div>
             </div>`)}
         </div>
-        <fieldset ?hidden="${!view.ready}" ?disabled="${view.busy}">
+        <fieldset ?hidden="${!view.ready || view.confirming}" ?disabled="${view.busy}">
           <div class="row" role="radiogroup" aria-label="${view.text.background}">
             <span>${view.text.background}</span>
             ${view.text.modes.map((mode, i) => html`
@@ -58,18 +63,13 @@ export function getHtml(
             <output>${Math.round(view.side / view.tile * 100)}%</output>
           </label>
         </fieldset>
-        ${view.canReplace ? html`
-          <label class="update-pin">
-            <input type="checkbox" .checked="${view.replacePin}"
-                ?disabled="${view.busy}" @change="${this.onReplaceChange}">
-            ${view.text.replace}
-          </label>` : ''}
-        <div class="note">${view.editing ?
-            (view.replacePin ? view.text.replaceNote : view.text.editNote) :
-            view.text.note}</div>
+        <div class="note" ?hidden="${!view.ready}">${view.confirming ?
+            view.text.replaceNote : view.editing ?
+                (view.canReplace ? view.text.editNote : view.text.localNote) :
+                view.text.note}</div>
         <div class="notice" role="status" ?hidden="${!view.notice}">${view.notice}</div>
       </div>
-      <div slot="button-container">
+      <div slot="button-container" ?hidden="${view.confirming}">
         <cr-button class="reset" ?disabled="${view.busy}"
             @click="${this.onResetClick}">${view.text.reset}</cr-button>
         <cr-button class="cancel-button" ?disabled="${view.submitted}"
@@ -77,5 +77,14 @@ export function getHtml(
         <cr-button class="action-button" ?disabled="${view.busy || view.invalid}"
             @click="${this.onCreateClick}">${view.button}</cr-button>
       </div>
+      ${view.confirming ? html`
+        <div slot="button-container" class="decision">
+          <cr-button id="back" class="reset" ?disabled="${view.busy}"
+              @click="${this.onBackClick}">${view.text.back}</cr-button>
+          <cr-button class="action-button" ?disabled="${view.busy}"
+              @click="${this.onReplaceClick}">${view.text.replace}</cr-button>
+          <cr-button ?disabled="${view.busy}"
+              @click="${this.onLocalClick}">${view.text.local}</cr-button>
+        </div>` : ''}
     </cr-dialog>`;
 }

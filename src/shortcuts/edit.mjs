@@ -1,15 +1,23 @@
 // Node 22+ in the pinned, ported Chromium tree. All changes go through harden.mjs.
 import {patchAppAppearance} from './appearance.mjs'
 import {patchApps} from './grid.mjs'
-import {installHost, patchInstall} from './install.mjs'
+import {patchAppSettings} from './settings.mjs'
+import {shortcutHost, patchInstall} from './install.mjs'
 
 function patchShortcutApi(stage) {
   stage('chrome/browser/ui/webui/app_home/app_home.mojom', '7b959cbe527a06c08d4cf745bd8382f3c9493272eb340f3fbce946622518c78b', [
+    ['struct AppInfo {', `// Assigned by a browser-owned WebDialog, never by a page URL.
+enum ShortcutLaunch {
+  kGrid,
+  kInstall,
+  kSettings,
+};
+
+struct AppInfo {`],
     ['  // The type of the app.',
      `  // Editable only for an installed, user-controlled web app in this profile.
   bool can_edit_shortcut;
-  // Only the browser-created install window sets this, never a page URL.
-  bool edit_on_open;
+  ShortcutLaunch shortcut_launch;
   // The type of the app.`],
     [`// Renderer to browser interface to support chrome://apps WebUI.
 interface PageHandler {`,
@@ -41,7 +49,7 @@ interface PageHandler {
       => (string preview);
   CreateStyledShortcut(string app_id, ShortcutStyle style, AppEdit? edit)
       => (bool scheduled);
-  CancelInstallShortcut();`]
+  CloseShortcutDialog();`]
   ])
   stage('chrome/browser/ui/webui/app_home/app_home_page_handler.h', 'becea2cd2845bbbe0b89a7ef1ab55ab997b1948bc63dab0649c3aafc94526ab8', [
     ['  void CreateAppShortcut(',
@@ -58,7 +66,7 @@ interface PageHandler {
                  CreateStyledShortcutCallback callback,
                  bool saved);
   bool CanEditShortcut(const std::string& app_id) const;
-  void CancelInstallShortcut() override;
+  void CloseShortcutDialog() override;
   void CreateAppShortcut(`]
   ])
   stage('chrome/browser/ui/webui/app_home/BUILD.gn', '30a24102423f5d3454ec467f21b3c85c3d7c592d4de133239ed1ffeb06842319', [
@@ -90,7 +98,7 @@ interface PageHandler {
 #include "ui/web_dialogs/web_dialog_delegate.h"
 
 #include "base/check_deref.h"`],
-    ['namespace webapps {', installHost + `bool web_app::internals::CanEditShortcut(
+    ['namespace webapps {', shortcutHost + `bool web_app::internals::CanEditShortcut(
     Profile* profile, const webapps::AppId& app_id) {
   auto* provider = web_app::WebAppProvider::GetForWebApps(profile);
   if (!provider || profile->IsOffTheRecord()) {
@@ -156,11 +164,11 @@ namespace webapps {`],
      `  app_info->is_locally_installed = is_locally_installed;
   app_info->can_edit_shortcut = CanEditShortcut(app_id);`],
     ['  FillWebAppInfoList(&result);',
-     `  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+     `  if (auto* dialog = ShortcutDialogHost::For(web_ui_->GetWebContents())) {
     const std::string app_id = dialog->GetDialogArgs();
     if (CanEditShortcut(app_id)) {
       auto app = CreateAppInfoPtrFromWebApp(app_id, /*is_update=*/false);
-      app->edit_on_open = true;
+      app->shortcut_launch = dialog->launch();
       if (dialog->preview().is_valid()) {
         app->icon_url = dialog->preview();
       }
@@ -174,13 +182,13 @@ namespace webapps {`],
   FillWebAppInfoList(&result);`],
     ['void AppHomePageHandler::CreateAppShortcut(',
      `bool AppHomePageHandler::CanEditShortcut(const std::string& app_id) const {
-  auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents());
+  auto* dialog = ShortcutDialogHost::For(web_ui_->GetWebContents());
   return (!dialog || dialog->GetDialogArgs() == app_id) &&
          web_app::internals::CanEditShortcut(profile_, app_id);
 }
 
-void AppHomePageHandler::CancelInstallShortcut() {
-  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+void AppHomePageHandler::CloseShortcutDialog() {
+  if (auto* dialog = ShortcutDialogHost::For(web_ui_->GetWebContents())) {
     dialog->OnDialogCloseFromWebUI("");
   }
 }
@@ -218,6 +226,11 @@ void AppHomePageHandler::CreateStyledShortcut(
     std::move(callback).Run(false);
     return;
   }
+  auto* host = ShortcutDialogHost::For(web_ui_->GetWebContents());
+  if (host && (host->launch() == Launch::kSettings) != static_cast<bool>(edit)) {
+    std::move(callback).Run(false);
+    return;
+  }
   base::DictValue choice;
   choice.Set("background", static_cast<int>(style->background));
   choice.Set("colour", static_cast<double>(style->colour));
@@ -225,8 +238,7 @@ void AppHomePageHandler::CreateStyledShortcut(
   choice.Set("original", style->original);
   choice.Set("selection", static_cast<double>(style->selection));
   if (edit) {
-    if (InstallShortcutDialog::For(web_ui_->GetWebContents()) ||
-        !ValidAppName(edit->name)) {
+    if (!ValidAppName(edit->name)) {
       std::move(callback).Run(false);
       return;
     }
@@ -249,9 +261,9 @@ void AppHomePageHandler::CreateStyledShortcut(
     return;
   }
   auto selection = base::WriteJson(choice).value();
-  if (auto* dialog = InstallShortcutDialog::For(web_ui_->GetWebContents())) {
+  if (host) {
     std::move(callback).Run(true);
-    dialog->OnDialogCloseFromWebUI(selection);
+    host->OnDialogCloseFromWebUI(selection);
     return;
   }
   web_app::ShortcutLocations locations;
@@ -307,6 +319,7 @@ function patchRequest(stage) {
 export function installShortcutEditor(stage) {
   patchShortcutApi(stage)
   patchApps(stage)
+  patchAppSettings(stage)
   patchRequest(stage)
   patchAppAppearance(stage)
 }

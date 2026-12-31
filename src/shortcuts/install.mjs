@@ -1,17 +1,20 @@
-// Node 22+ in the ported Chromium tree. Connect an interactive page install
-// to the existing Apps editor while its original shortcut request is pending.
+// Node 22+ in the ported Chromium tree. Host one Apps editor for both
+// interactive page installs and per-app settings.
 
-/** Bind an install to one browser-owned dialog, never to a URL or an active tab. */
-export const installHost = `namespace {
+/** Bind one browser-owned editor to its opening mode, profile and app. */
+export const shortcutHost = `namespace {
+
+using Launch = app_home::mojom::ShortcutLaunch;
 
 // Only the WebContents created by ShowWebDialog has this binding. A URL
 // entered in a tab cannot supply a pending install or close another window.
-class InstallShortcutDialog final : public ui::WebDialogDelegate {
+class ShortcutDialogHost final : public ui::WebDialogDelegate {
  public:
-  InstallShortcutDialog(const webapps::AppId& app_id,
-                        GURL preview,
-                        OnDialogClosedCallback done)
-      : preview_(std::move(preview)) {
+  ShortcutDialogHost(const webapps::AppId& app_id,
+                     Launch launch,
+                     GURL preview,
+                     OnDialogClosedCallback done)
+      : launch_(launch), preview_(std::move(preview)) {
     set_dialog_content_url(GURL(chrome::kChromeUIAppsURL));
     set_dialog_args(app_id);
     set_dialog_modal_type(ui::mojom::ModalType::kWindow);
@@ -23,7 +26,13 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     // Cancel and Escape both release the pending request.
     set_show_close_button(false);
     set_can_resize(false);
-    set_dialog_size(gfx::Size(456, 441));
+    // Edit adds a label and origin (two 20 DIP lines with two 6 DIP
+    // gaps) around its input. Keep the install footprint unchanged.
+    gfx::Size size(456, 441);
+    if (launch == Launch::kSettings) {
+      size.Enlarge(0, 2 * (20 + 6));
+    }
+    set_dialog_size(size);
     set_can_close(true);
     set_can_download(false);
     set_allow_default_context_menu(false);
@@ -37,11 +46,12 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     }
   }
 
+  Launch launch() const { return launch_; }
   const GURL& preview() const { return preview_; }
 
-  static InstallShortcutDialog* For(content::WebContents* contents) {
+  static ShortcutDialogHost* For(content::WebContents* contents) {
     auto* binding = static_cast<Binding*>(contents->GetUserData(&key_));
-    return binding ? static_cast<InstallShortcutDialog*>(binding->dialog.get())
+    return binding ? static_cast<ShortcutDialogHost*>(binding->dialog.get())
                    : nullptr;
   }
 
@@ -52,6 +62,7 @@ class InstallShortcutDialog final : public ui::WebDialogDelegate {
     const base::WeakPtr<ui::WebDialogDelegate> dialog;
   };
   static inline constexpr int key_ = 0;
+  const Launch launch_;
   const GURL preview_;
 };
 
@@ -70,9 +81,19 @@ void web_app::internals::ShowInstallShortcutDialog(
   }
   // The delegate deletes itself on close and reports an empty string for
   // window dismissal. Resume the original install after the window closes.
-  auto* dialog =
-      new InstallShortcutDialog(app_id, std::move(preview), std::move(done));
+  auto* dialog = new ShortcutDialogHost(
+      app_id, Launch::kInstall, std::move(preview), std::move(done));
   chrome::ShowWebDialog(browser->GetWindow()->GetNativeWindow(), profile, dialog);
+}
+
+void web_app::internals::ShowSettingsShortcutDialog(
+    Profile* profile,
+    const webapps::AppId& app_id,
+    gfx::NativeWindow parent,
+    base::OnceCallback<void(const std::string&)> done) {
+  auto* dialog = new ShortcutDialogHost(app_id, Launch::kSettings, GURL(),
+                                        std::move(done));
+  chrome::ShowWebDialog(parent, profile, dialog);
 }
 
 `
@@ -132,6 +153,7 @@ const resume = `  // The app lock is held until on_complete runs. Do not queue a
 export function patchInstall(stage) {
   const os = 'chrome/browser/web_applications/os_integration/'
   stage(os + 'web_app_shortcut_ohos.h', '7c81f0ef7a5f587c8dde02d571510243f845108aa6fb3cce5ac499b5216e5f9b', [
+    ['namespace web_app {', '#include "ui/gfx/native_ui_types.h"\n\nnamespace web_app {'],
     ['namespace internals {', `namespace internals {
 
 // StoreKit SDK 26, productViewManager.checkPinShortcutPermitted(label).
@@ -149,6 +171,11 @@ void ShowInstallShortcutDialog(
     Profile* profile,
     const webapps::AppId& app_id,
     GURL preview,
+    base::OnceCallback<void(const std::string&)> done);
+void ShowSettingsShortcutDialog(
+    Profile* profile,
+    const webapps::AppId& app_id,
+    gfx::NativeWindow parent,
     base::OnceCallback<void(const std::string&)> done);`]
   ])
   const begin = `void ShortcutSubManager::CreateShortcut(
@@ -181,14 +208,33 @@ ${resume}
 ${end}`]
   ])
   stage('chrome/browser/resources/app_home/app_list.ts', 'cec561ca5d121f231ccf05554077a4d29dd16c045c328704f2f184e62bd62fbc', [
+    ['import {browserProxyFactory} from', 'import {browserProxyFactory, ShortcutLaunch} from'],
     ["import {getHtml} from './app_list.html.js';",
      `import {getHtml} from './app_list.html.js';
 import {showShortcutDialog} from './shortcut_dialog.js';`],
-    ['      this.apps_ = result.appList;', `      const install = result.appList[0];
-      if (install?.editOnOpen) {
+    ['export interface ActionMenuModel {', `// One channel per Apps document. Signal a changed ID only. Each open grid
+// reads the appearance from its own profile using the normal tile binding.
+const localEdits = new BroadcastChannel('app-local-appearance');
+
+export interface ActionMenuModel {`],
+    ['  private listenerIds_: number[] = [];', `  private listenerIds_: number[] = [];
+  private readonly onLocalEdit_ = (event: MessageEvent<unknown>) => {
+    const app = this.apps_.find(item => item.id === event.data);
+    if (app?.canEditShortcut) {
+      this.addApp_({...app});
+    }
+  };`],
+    ['    super.connectedCallback();', `    super.connectedCallback();
+    localEdits.addEventListener('message', this.onLocalEdit_);`],
+    ['    super.disconnectedCallback();', `    super.disconnectedCallback();
+    localEdits.removeEventListener('message', this.onLocalEdit_);`],
+    ['      this.apps_ = result.appList;', `      const app = result.appList[0];
+      if (app && app.shortcutLaunch !== ShortcutLaunch.kGrid) {
         this.remove();
         document.querySelector('deprecated-apps-link')?.remove();
-        showShortcutDialog(install);
+        const edit = app.shortcutLaunch === ShortcutLaunch.kSettings;
+        const notify = edit ? () => localEdits.postMessage(app.id) : undefined;
+        showShortcutDialog(app, notify, edit);
         return;
       }
       this.apps_ = result.appList;`]
