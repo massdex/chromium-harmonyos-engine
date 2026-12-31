@@ -1,7 +1,69 @@
 // Node 22+ on the pinned desktop port. Apply through harden.mjs.
 
-function patchDock(stage) {
+function patchLaunch(stage) {
+  stage('chrome/browser/ui/ohos/execute_command_singleton.h', 'f214eee7cb79a03fed462e2394c9c51ff6ed67da8452a22a5dfe022f9e25a18f', [
+    [`  void CreateNewWindow(const std::string& url, const bool& is_webapp, BrowserWindowInterface* browser);`,
+     `  void CreateNewWindow(const ohos::adapter::CommandParameter& param,
+                       BrowserWindowInterface* browser);`]
+  ])
+  stage('chrome/browser/ui/views/frame/browser_native_widget_aura_ohos.cc', '34a586195b91f151d35a7ddbfd2c99be1d800467281fff734576d9b1f63eb229', [
+    [`#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"`,
+     `#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"`],
+    [`    params.app_id = app_controller->app_id();`,
+     `    // Only the HarmonyOS window key includes the profile. The web app ID
+    // and the user-visible profile name remain unchanged.
+    params.app_id = app_controller->app_id() + "_" +
+                    browser->GetProfile()->GetPath().BaseName().value();`]
+  ])
+
   stage('chrome/browser/ui/ohos/execute_command_singleton.cc', 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c', [
+    [`#include "chrome/browser/profiles/profile.h"`,
+     `#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_attributes_storage.h"
+#include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/common/chrome_switches.h"`],
+    [`  DCHECK_NE(startup_profile_path_info.mode, StartupProfileMode::kError);`,
+     `  // Never recreate a deleted profile or open the app under the last user.
+  if (startup_profile_path_info.mode != StartupProfileMode::kBrowserWindow ||
+      startup_profile_path_info.path.BaseName() !=
+          command_line.GetSwitchValuePath(switches::kProfileDirectory) ||
+      !g_browser_process->profile_manager()->GetProfileAttributesStorage()
+           .GetProfileAttributesWithPath(startup_profile_path_info.path)) {
+    return;
+  }`],
+    [`void ExecuteCommandSingleton::CreateNewWindow(const std::string& url,
+                                              const bool& is_webapp,
+                                              BrowserWindowInterface* browser) {`,
+     `void ExecuteCommandSingleton::CreateNewWindow(
+    const ohos::adapter::CommandParameter& param,
+    BrowserWindowInterface* browser) {
+  const std::string& url = param.url;`],
+    [`  if (url.empty()) {`,
+     `  if (param.is_webapp) {
+    const base::FilePath profile(param.user_data);
+    if (url.empty() || profile.empty() || profile != profile.BaseName() ||
+        profile.IsAbsolute() || profile.ReferencesParent() ||
+        profile.value() == base::FilePath::kCurrentDirectory) {
+      return;
+    }
+    base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
+    command_line.AppendSwitchASCII(switches::kAppId, url);
+    command_line.AppendSwitchPath(switches::kProfileDirectory, profile);
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&ProcessSingletonNotificationCallbackImpl,
+                                  std::move(command_line), base::FilePath()));
+  } else if (url.empty()) {`],
+    [`  } else if (is_webapp) {
+    std::vector<std::string> args = {"chrome", url};
+    base::CommandLine command_line(args);
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&ProcessSingletonNotificationCallbackImpl,
+                                  std::move(command_line), base::FilePath()));
+`,
+     ``],
+    [`executor->CreateNewWindow(param.url, param.is_webapp, browser);`,
+     `executor->CreateNewWindow(param, browser);`],
     ['WindowOpenDisposition::NEW_WINDOW', 'WindowOpenDisposition::kNewWindow'],
     ['WindowOpenDisposition::NEW_FOREGROUND_TAB', 'WindowOpenDisposition::kNewForegroundTab'],
     ['        case CommandType::kNewWindow:', `        case CommandType::kNewWindow:
@@ -159,7 +221,7 @@ function patchTitle(stage) {
 
 /** Route dock launches and align the PWA title with native HarmonyOS controls. */
 export function patchDesktopWindows(stage) {
-  patchDock(stage)
+  patchLaunch(stage)
   patchFrame(stage)
   patchTitle(stage)
 }

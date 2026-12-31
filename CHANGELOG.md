@@ -6,6 +6,7 @@
 
 ### Added
 
+- Keep the profile with a running app request and its HarmonyOS window. Reject a missing or redirected profile.
 - Open the existing name and icon editor from an installed web app’s three-dot menu in both Chromium menu layouts.
 - Use one name and picture editor for direct installs, Create shortcut and Edit. Display the saved name in the Settings link choice too.
 - Open Edit from Apps or App settings. Allow local edits with an optional desktop update, preserving the app identity and origin.

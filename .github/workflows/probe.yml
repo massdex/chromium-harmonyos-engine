@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-a4f83fc184c78e7466f38628b53a6f29a0a964a1-{0}-52921588811-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-da6a6b9898ce727e802fc92fdf6fa5ee53ff7058-{0}-52932659199-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -432,7 +432,7 @@ jobs:
           done
           echo "cc02a2c49813243e8408952b98ea960aaa767b4db7fe0b4eba20f304d1e676fd  changes/build/harden.mjs" | sha256sum -c -
           echo "91c9a9398f50b2aa63ff36c47cc9d16118ccb113d30fe612f35241d40f8fba6c  changes/build/adapter.mjs" | sha256sum -c -
-          echo "ea296c486b66d448e9f3b7c7d6ce9f459f095682887eb067f56e318335234773  changes/build/window.mjs" | sha256sum -c -
+          echo "d4884648e938995ff4a29e8f0f4698a02b5428f8d9fe17313bc62c471222233b  changes/build/window.mjs" | sha256sum -c -
           echo "b3193d10103dd738dcbbbc3ad77897183632a0e63c8e00a7a0f89c4775457185  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
           echo "38eda59c33b908ad010fafaae2dfe90cd57454701f7cbcf345c785dd2198a3b6  changes/shortcuts/edit.mjs" | sha256sum -c -
