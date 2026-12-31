@@ -1,8 +1,5 @@
 // Apply user choices to app windows without changing site or sync metadata.
 const reload = `void WebAppBrowserController::ReloadLocalAppearance() {
-  if (has_tab_strip()) {
-    return;
-  }
   internals::ReadLocalAppearance(
       browser()->GetProfile(), app_id(),
       base::BindOnce(&WebAppBrowserController::OnLocalAppearance,
@@ -10,12 +7,23 @@ const reload = `void WebAppBrowserController::ReloadLocalAppearance() {
 }
 
 void WebAppBrowserController::OnLocalAppearance(unsigned version,
-                                                   std::string result) {
+                                                std::string result) {
   if (version != appearance_version_) {
     return;
   }
-  local_name_.clear();
   local_icon_.reset();
+  local_name_ = ParseLocalAppearance(result, has_tab_strip() ? nullptr : &local_icon_);
+  if (!has_tab_strip()) {
+    if (auto* window = BrowserWindow::FromBrowser(browser())) {
+      window->UpdateTitleBar();
+    }
+  }
+}
+
+// static
+std::u16string WebAppBrowserController::ParseLocalAppearance(
+    const std::string& result,
+    std::optional<ui::ImageModel>* icon_out) {
   // Only the shell returns this bounded, normalized PNG. The Apps renderer
   // cannot supply either a URL or the bytes to this path.
   // Artwork.ets caps PNGs at StoreKit's 100 KB. Allow 4 base64 characters
@@ -28,23 +36,21 @@ void WebAppBrowserController::OnLocalAppearance(unsigned version,
     auto data = base::JSONReader::ReadDict(result, base::JSON_PARSE_RFC);
     const auto* name = data ? data->FindString("name") : nullptr;
     const auto* icon = data ? data->FindString("icon") : nullptr;
-    if (name) {
-      local_name_ = base::UTF8ToUTF16(*name);
-    }
     constexpr std::string_view prefix = "data:image/png;base64,";
-    if (icon && icon->starts_with(prefix)) {
+    if (icon_out && icon && icon->starts_with(prefix)) {
       auto png = base::Base64Decode(std::string_view(*icon).substr(prefix.size()));
       if (png && !png->empty()) {
         auto image = gfx::Image::CreateFrom1xPNGBytes(*png);
         if (!image.IsEmpty()) {
-          local_icon_ = ui::ImageModel::FromImage(image);
+          *icon_out = ui::ImageModel::FromImage(image);
         }
       }
     }
+    if (name) {
+      return base::UTF8ToUTF16(*name);
+    }
   }
-  if (auto* window = BrowserWindow::FromBrowser(browser())) {
-    window->UpdateTitleBar();
-  }
+  return {};
 }
 
 `
@@ -69,11 +75,27 @@ function patchActionMenu(stage) {
         }
 `
   stage(manager, '5e481bf6ebe47561f734dc6c134155c7b203be8a307899dbe0e70e207b2087f5', [
-    [anchor, anchor.replace('      });', row+'      });')]
+    [anchor, anchor.replace('      });', row+'      });')],
+    [`    builder.AddSection(DisplayType::kFooter, [](AppMenuBuilder& section) {
+      section.AddAction(kActionUninstallWebApp);`,
+     `    builder.AddSection(DisplayType::kFooter, [app_controller](AppMenuBuilder& section) {
+      if (app_controller && !app_controller->local_name().empty()) {
+        section.AddAction(kActionUninstallWebApp,
+                          {.text_override = WebAppMenuModel::UninstallLabel(
+                               app_controller->local_name())});
+        return;
+      }
+      section.AddAction(kActionUninstallWebApp);`]
   ])
 }
 
 const editAction = `// static
+std::u16string WebAppMenuModel::UninstallLabel(const std::u16string& name) {
+  return l10n_util::GetStringFUTF16(IDS_UNINSTALL_FROM_OS_LAUNCH_SURFACE,
+                                    ui::EscapeMenuLabelAmpersands(name));
+}
+
+// static
 std::unique_ptr<actions::ActionItem> WebAppMenuModel::CreateEditAction(
     BrowserWindowInterface* browser) {
   if (!EditableApp(browser)) {
@@ -100,6 +122,7 @@ function patchAppMenu(stage) {
   stage(menu+'h', '84b84246c636ffd050e65ed323f6683e5f9f9a3040eb7f7e0c8a63d59ed994fd', [
     ['#include "chrome/browser/ui/toolbar/app_menu_model.h"',
      `#include <memory>
+#include <string>
 
 #include "chrome/browser/ui/toolbar/app_menu_model.h"
 
@@ -110,6 +133,7 @@ class ActionItem;
      `  static constexpr int kExtensionsMenuCommandId = 2;
   static constexpr int kEditAppCommandId = 3;
 
+  static std::u16string UninstallLabel(const std::u16string& name);
   static std::unique_ptr<actions::ActionItem> CreateEditAction(
       BrowserWindowInterface* browser);`]
   ])
@@ -173,7 +197,14 @@ bool ShouldAllowOpenInChrome(`],
                                        EditIcon());
     }
     AddItemWithIcon(
-        kUninstallAppCommandId,`]
+        kUninstallAppCommandId,`],
+    [`        l10n_util::GetStringFUTF16(
+            IDS_UNINSTALL_FROM_OS_LAUNCH_SURFACE,
+            ui::EscapeMenuLabelAmpersands(
+                app_browser_controller->GetAppShortName())),`,
+     `        UninstallLabel(app_controller && !app_controller->local_name().empty()
+                           ? app_controller->local_name()
+                           : app_browser_controller->GetAppShortName()),`]
   ])
   patchActionMenu(stage)
 }
@@ -184,6 +215,10 @@ export function patchAppAppearance(stage) {
   stage(controller+'h', 'e47779cd16284dec25f02bd15ba2031c0264614af1d46c4ce7d8ac822dda0430', [
     ['  ui::ImageModel GetWindowAppIcon() const override;',
      `  void ReloadLocalAppearance();
+  const std::u16string& local_name() const { return local_name_; }
+  static std::u16string ParseLocalAppearance(
+      const std::string& result,
+      std::optional<ui::ImageModel>* icon_out = nullptr);
   ui::ImageModel GetWindowAppIcon() const override;`],
     ['  mutable std::optional<ui::ImageModel> app_icon_;',
      `  void OnLocalAppearance(unsigned version, std::string result);
@@ -214,7 +249,7 @@ export function patchAppAppearance(stage) {
     [`  std::u16string app_name = base::UTF8ToUTF16(
       provider_->registrar_unsafe().GetAppShortName(app_id()));`,
      `  const std::u16string app_name =
-      local_name_.empty() ? GetAppShortName() : local_name_;`]
+      has_tab_strip() || local_name_.empty() ? GetAppShortName() : local_name_;`]
   ])
   patchAppMenu(stage)
 }
