@@ -30,14 +30,12 @@ void WebAppSettingsUI::RequestAppearance(bool edit,
     std::move(callback).Run("");
     return;
   }
-  if (!edit) {
-    Read(std::move(callback), id, "");
-    return;
-  }
   auto* contents = web_ui()->GetWebContents();
   const auto parent = contents->GetTopLevelNativeWindow();
-  if (!parent || !contents->GetPrimaryMainFrame()->HasTransientUserActivation()) {
-    std::move(callback).Run("");
+  if (!edit || !parent ||
+      !contents->GetPrimaryMainFrame()->HasTransientUserActivation()) {
+    // A refused dialog does not make an eligible app unavailable.
+    Read(std::move(callback), id, "");
     return;
   }
   editing_ = true;

@@ -120,7 +120,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'cb17a911945a998302750c67e6fb927c6dab430fae312aad36c7309c40405fd8 chrome/browser/resources/app_home/BUILD.gn',
   'b0bc31cead7326b0e447c6a5f70b6a9d57bce739d16003e6fcddeea2260c0a7a ui/webui/resources/cr_components/app_management/app_management.mojom',
   '25b15d360886a04d6cf80a5a36c21a8b1f45c10277e65557cdf8ad9e36c4edd9 chrome/browser/ui/webui/app_settings/web_app_settings_ui.h',
-  'c0581d23fcfc41dcc2d487adbd57f3a88c97fdc46cccc40d46607dbc902c02ce chrome/browser/ui/webui/app_settings/web_app_settings_ui.cc',
+  'e8b647f65b1049d8b21cda103cdf7281d0fb37f7765ee66c6d31ed1ff3c41fbe chrome/browser/ui/webui/app_settings/web_app_settings_ui.cc',
   'a58ccd0d9370c54efc85c3f6ab40fb82ab3968695e2ce9bffb36a7fc50f0d232 chrome/browser/resources/app_settings/BUILD.gn',
   '7f576b24fa9a3c5284275e8652312a222c4505ad056890803408eb2ce696be33 chrome/browser/resources/app_settings/app.ts',
   '3e22eac56cfe98d84e9f2817bf413435c4b9ffe91de107f82195d3548b6c8c2d chrome/browser/resources/app_settings/app.html.ts',

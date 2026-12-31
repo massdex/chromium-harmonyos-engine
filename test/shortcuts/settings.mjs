@@ -70,10 +70,21 @@ export async function checkSettings({component,mocks,events,app,picture}) {
   const native=files.get('web_app_settings_ui.cc')
   await test('The settings host derives the app from the committed URL and guards the dialog',()=>{
     for(const token of ['GetLastCommittedURL()', 'GetAppIdFromAppSettingsUrl(url)',
-        'CanEditShortcut(profile, id)', 'RequestAppearance(bool edit', 'id != CurrentApp()',
-        'HasTransientUserActivation()', 'contents->GetTopLevelNativeWindow()',
+        'CanEditShortcut(profile, id)', 'RequestAppearance(bool edit',
+        'contents->GetTopLevelNativeWindow()',
         'appearance_receiver_.reset()', 'weak_.InvalidateWeakPtrs()', 'editing_ = true;']) {
       assert(native.includes(token),token)
+    }
+    const request=native.split('void WebAppSettingsUI::RequestAppearance(')[1]
+      .split('editing_ = true;')[0].replace(/\/\/[^\n]*/g,'').replace(/\s+/g,' ')
+    assert(request.includes('if (id.empty() || editing_) { std::move(callback).Run(""); return; }'))
+    assert(request.includes('if (!edit || !parent || '+
+      '!contents->GetPrimaryMainFrame()->HasTransientUserActivation()) { '+
+      'Read(std::move(callback), id, ""); return; }'))
+    for(const method of ['Read','Reply']){
+      const body=native.split('void WebAppSettingsUI::'+method+'(')[1].split('\n}')[0]
+      assert(body.includes('if (id != CurrentApp()) {'))
+      assert(native.includes('base::BindOnce(&WebAppSettingsUI::'+method+', weak_.GetWeakPtr(),'))
     }
     assert.match(files.get('app_management.mojom'),
       /interface LocalAppAppearance {[^}]*RequestAppearance\(bool edit\) => \(string value\);\s*};/)
@@ -128,8 +139,27 @@ export async function checkSettings({component,mocks,events,app,picture}) {
     assert(settings.render().values.includes(picture.src))
     assert(!settings.editing_)
   })
-  await test('Settings ignores stale and rejected replies and hides Edit for an unavailable app',async()=>{
-    response=Promise.reject(new Error('no parent'))
+  await test('A late settings reply cannot overwrite a newer appearance for the same app',async()=>{
+    const page=new AppElement()
+    let release
+    response=new Promise(resolve=>{release=resolve})
+    page.isConnected=true
+    page.connectedCallback()
+    await tick()
+    page.isConnected=false
+    response=JSON.stringify({name:'Latest',icon:picture.src})
+    page.isConnected=true
+    page.connectedCallback()
+    await tick()
+    assert.equal(page.getTitle_(),'Latest')
+    release(JSON.stringify({name:'Previous'}))
+    await tick()
+    assert.equal(page.getTitle_(),'Latest')
+    assert(page.render().values.includes(picture.src))
+    assert(page.editable_)
+  })
+  await test('Settings ignores detached and rejected replies and hides Edit for an unavailable app',async()=>{
+    response=Promise.reject(new Error('connection closed'))
     edit().call(settings)
     await tick()
     assert.equal(settings.getTitle_(),'My app')

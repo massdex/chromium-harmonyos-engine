@@ -439,7 +439,7 @@ jobs:
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
           echo "4901928ce58332e22e19eba22a2732bac89951de7368e27799195e28fb16ae19  changes/shortcuts/appearance.mjs" | sha256sum -c -
           echo "2cf5ee7300fd92c46ebb0599cfe6020c70d71dc042d26e15d648ce6f5ab62560  changes/shortcuts/install.mjs" | sha256sum -c -
-          echo "1956fbca0b3a06fff1c737973bbab332afcd0c6bccc6632cf36ee883ca158687  changes/shortcuts/settings.mjs" | sha256sum -c -
+          echo "48bc4304b2e584a6bf58767d758e21efaceec20f6d60d752c50c5ebe87509622  changes/shortcuts/settings.mjs" | sha256sum -c -
           echo "cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6  changes/shortcuts/shortcut_appearance.ts" | sha256sum -c -
           echo "d856a36984fc8f128488203ed88bb782266152d980a7919de4d8fc491de55bd6  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "c7cd9a8fa4cefa10e83f5af2313c83978d3860e03ae5ef9d27ecce3f79f4c0f5  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
