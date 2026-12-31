@@ -9,7 +9,7 @@ function stageSettings() {
   const files=new Map()
   installShortcutEditor((path,hash,changes)=>{
     if (!path.includes('/app_settings/') && !path.endsWith('/app_management.mojom') &&
-        !path.endsWith('/app_home_page_handler.cc')) return
+        !path.endsWith('/app_home_page_handler.cc') && !path.includes('/web_app_menu_model.')) return
     let body=readFileSync(process.argv[2]+'/'+path,'utf8')
     for(const [from,to] of changes) {
       assert.equal(body.split(from).length,2,path)
@@ -69,6 +69,34 @@ static_assert(accepts(Launch::kSettings, Action::kReplace));
 /** Run the settings entry through the same Chromium element harness as Apps. */
 export async function checkSettings({component,mocks,events,app,picture}) {
   const files=stageSettings()
+  await test('Installed app menu Edit opens its own editor above Uninstall',()=>{
+    const header=files.get('web_app_menu_model.h')
+    const menu=files.get('web_app_menu_model.cc')
+    assert(header && menu,'Missing the PWA menu changes')
+    const ids=[...header.matchAll(/constexpr int k\w+CommandId = (\d+);/g)].map(m=>m[1])
+    assert.equal(new Set(ids).size,ids.length)
+    assert(header.includes('kEditAppCommandId'))
+    const build=menu.split('void WebAppMenuModel::Build()')[1].replace(/\s+/g,' ')
+    assert.equal(build.split('this, kEditAppCommandId,').length,2)
+    const installed=build.split('if (app_browser_controller->IsInstalled()) {')[1]
+    assert(installed.includes('if (IsCommandIdEnabled(kEditAppCommandId)) { '+
+      'AddItemWithStringIdAndVectorIcon( this, kEditAppCommandId, IDS_EDIT,'))
+    assert(installed.includes('} AddItemWithIcon( kUninstallAppCommandId,'))
+    assert(installed.indexOf('kEditAppCommandId') < installed.indexOf('kUninstallAppCommandId'))
+    const [enabled,execute]=menu.split('case kEditAppCommandId:').slice(1)
+        .map(s=>s.split('case kUninstallAppCommandId:')[0].replace(/\s+/g,' ').trim())
+    assert.equal(enabled,'return EditableApp(browser()) != nullptr;')
+    assert.equal(execute,'if (auto* app = EditableApp(browser())) { '+
+      'web_app::internals::ShowSettingsShortcutDialog( browser()->GetProfile(), app->app_id(), '+
+      'browser()->GetWindow()->GetNativeWindow(), base::DoNothing()); } break;')
+    assert.match(menu,/auto\* app = web_app::WebAppBrowserController::From\(browser\);/)
+    const gate=menu.split('EditableApp(BrowserWindowInterface* browser) {')[1].split('\n}')[0]
+        .replace(/\s+/g,' ')
+    assert(gate.includes('if (!app || !window || !window->GetNativeWindow() || '+
+      '!web_app::internals::CanEditShortcut(browser->GetProfile(), app->app_id())) { '+
+      'return nullptr; } return app;'))
+    assert.doesNotMatch(menu,/IDC_(?:EXIT|CLOSE_WINDOW)|GetLastActiveBrowser|new ShortcutDialogHost/)
+  })
   await test('Only matching browser-owned shortcut operations pass the native guard',()=>{
     checkHostRequests(files.get('app_home_page_handler.cc'))
   })

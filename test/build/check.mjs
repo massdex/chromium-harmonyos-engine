@@ -129,6 +129,8 @@ assert.deepEqual(check.trim().split('\n'),[
   '564d8c2e7fb33c6a06588dca117d72f274f83f17be1af8065611bcf4a33c5bee chrome/browser/resources/app_home/app_list.ts',
   'ba670e5d7560bc6d354960430bd8c0f39b9ce24c75b8d562e8712e22e4d3d757 chrome/browser/ui/web_applications/web_app_browser_controller.h',
   '616bbb8d3cbdeb31bb540939a349f7eff0e525c58302451450514341c152233f chrome/browser/ui/web_applications/web_app_browser_controller.cc',
+  '715b427dc9c418681c1952c29ecf8a34f958859df256c3c3f5861faf9426d499 chrome/browser/ui/web_applications/web_app_menu_model.h',
+  '4d25b6d61dc6b252b51448fcea3cac55671d1c3266e29c96cc1e73343fd6d869 chrome/browser/ui/web_applications/web_app_menu_model.cc',
   '869865842d1f32d2c58eb97166683edbf48357b7a8abf3dd81b3979b4244e870 ohos/adapter/web_app/web_app_adapter.h',
   '36f0c81bafa3e2084dc8903ef7f0b7dab323424531e1e5f7878d044800c1735e ohos/adapter/web_app/web_app_adapter.cc',
   '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',

@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52879357046 only when changes to compiler inputs occur after timestamp normalization. That build already uses the native HarmonyOS window controls. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52894038665 only when changes to compiler inputs occur after timestamp normalization. That build already uses the native HarmonyOS window controls. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -44,6 +44,10 @@ The OHOS input method needs the generated accessibility feature header. Ninja bu
 Set OHOS_RUNTIME_COMMIT to a reviewed revision to select recovery instead of compilation on that exact revision. On the same branch, select the successful run's exact OHOS_RUNTIME_CACHE key and OHOS_RUNTIME_SHA256 engine hash. Provide OHOS_RUNTIME_DESTINATIONS as a secret JSON array of single-use Dropbox upload URLs for consecutive 64 MiB pieces. Clear these settings after recovery.
 
 The job checks the decrypted engine against the build log and checks ARM64 shared libraries before delivery. The private archive contains the engine, available runtime companions and SHA256SUMS. Missing companions require investigation before packaging. Concatenate the numbered pieces in order, verify the archive hash from the job and verify SHA256SUMS after extraction. No signing or installation occurs.
+
+## Edit an installed web app
+
+In the app window, open the three-dot menu and select **Edit** above **Uninstall**. This opens the same name and icon editor as Apps and App settings. Save in Chromium or choose **Update shortcut** to confirm the replacement on the HarmonyOS desktop. Edit is available only for eligible apps installed by the user in this profile.
 
 ## Native hardening
 

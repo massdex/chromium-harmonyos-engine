@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-919c0419b2e32f9edba02ec139b70a0368629998-{0}-52879357046-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-425cf11f5f993836685df923a7bde7240759d453-{0}-52894038665-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -437,7 +437,7 @@ jobs:
           echo "8186fac7f3d3a5c154439d1c2e23e5673bc6c7cfd1d31c352b73b7b0cb800c45  changes/launcher/choices.ts" | sha256sum -c -
           echo "38eda59c33b908ad010fafaae2dfe90cd57454701f7cbcf345c785dd2198a3b6  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
-          echo "4901928ce58332e22e19eba22a2732bac89951de7368e27799195e28fb16ae19  changes/shortcuts/appearance.mjs" | sha256sum -c -
+          echo "1c546401b2899eecc9bdfe8bedb49c16b02d92277dcd5d5a0c911c0814d78397  changes/shortcuts/appearance.mjs" | sha256sum -c -
           echo "d2cf4357102f80ecc5dc99e56103e76e7de17312a5573f2e91786fa2d3c88088  changes/shortcuts/install.mjs" | sha256sum -c -
           echo "232037f845fd353effd631ad0a7ac94be7a39e94e15e4e558f595fce25bae1ee  changes/shortcuts/settings.mjs" | sha256sum -c -
           echo "cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6  changes/shortcuts/shortcut_appearance.ts" | sha256sum -c -

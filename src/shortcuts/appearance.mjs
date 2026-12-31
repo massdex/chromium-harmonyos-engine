@@ -49,7 +49,60 @@ void WebAppBrowserController::OnLocalAppearance(unsigned version,
 
 `
 
-/** Reuse the web app controller's title and icon path, including manifest refresh. */
+function patchAppMenu(stage) {
+  const menu = 'chrome/browser/ui/web_applications/web_app_menu_model.'
+  stage(menu+'h', '84b84246c636ffd050e65ed323f6683e5f9f9a3040eb7f7e0c8a63d59ed994fd', [
+    ['  static constexpr int kExtensionsMenuCommandId = 2;',
+     '  static constexpr int kExtensionsMenuCommandId = 2;\n  static constexpr int kEditAppCommandId = 3;']
+  ])
+  stage(menu+'cc', 'fe4bdc3227970c103264808ae53087d2a2f4517ebe16c9ed756a92e3aefc8724', [
+    ['#include "base/notimplemented.h"',
+     '#include "base/functional/callback_helpers.h"\n#include "base/notimplemented.h"'],
+    ['#include "chrome/common/chrome_features.h"',
+     `#include "chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h"
+#include "chrome/common/chrome_features.h"`],
+    ['bool ShouldAllowOpenInChrome(',
+     `// Check the owning window again on activation. Policy or installation
+// state can change while the menu is open.
+web_app::WebAppBrowserController* EditableApp(BrowserWindowInterface* browser) {
+  auto* app = web_app::WebAppBrowserController::From(browser);
+  auto* window = browser->GetWindow();
+  if (!app || !window || !window->GetNativeWindow() ||
+      !web_app::internals::CanEditShortcut(browser->GetProfile(), app->app_id())) {
+    return nullptr;
+  }
+  return app;
+}
+
+bool ShouldAllowOpenInChrome(`],
+    ['    case kUninstallAppCommandId:\n      return',
+     `    case kEditAppCommandId:
+      return EditableApp(browser()) != nullptr;
+    case kUninstallAppCommandId:
+      return`],
+    ['    case kUninstallAppCommandId:\n      LogMenuAction',
+     `    case kEditAppCommandId:
+      if (auto* app = EditableApp(browser())) {
+        web_app::internals::ShowSettingsShortcutDialog(
+            browser()->GetProfile(), app->app_id(),
+            browser()->GetWindow()->GetNativeWindow(), base::DoNothing());
+      }
+      break;
+    case kUninstallAppCommandId:
+      LogMenuAction`],
+    ['    AddItemWithIcon(\n        kUninstallAppCommandId,',
+     `    if (IsCommandIdEnabled(kEditAppCommandId)) {
+      AddItemWithStringIdAndVectorIcon(
+          this, kEditAppCommandId, IDS_EDIT,
+          features::IsRoundedIconsEnabled() ? kEditIcon
+                                            : vector_icons::kEditChromeRefreshOldIcon);
+    }
+    AddItemWithIcon(
+        kUninstallAppCommandId,`]
+  ])
+}
+
+/** Add Edit to the app window and refresh its title and icon after changes. */
 export function patchAppAppearance(stage) {
   const controller = 'chrome/browser/ui/web_applications/web_app_browser_controller.'
   stage(controller+'h', 'e47779cd16284dec25f02bd15ba2031c0264614af1d46c4ce7d8ac822dda0430', [
@@ -87,4 +140,5 @@ export function patchAppAppearance(stage) {
      `  const std::u16string app_name =
       local_name_.empty() ? GetAppShortName() : local_name_;`]
   ])
+  patchAppMenu(stage)
 }

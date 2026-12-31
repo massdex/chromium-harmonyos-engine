@@ -1,7 +1,7 @@
 # Browser shortcut editor
 
 - installShortcutEditor — Bind the shared editor to profile-local saves and explicit desktop pins.
-- patchAppAppearance — Reuse the web app controller's title and icon path, including manifest refresh.
+- patchAppAppearance — Add Edit to the app window and refresh its title and icon after changes.
 - patchApps — Expose profile-local app edits on eligible tiles and refresh after a save.
 - shortcutHost — Bind one browser-owned editor to its opening mode, profile and app.
 - patchInstall — Continue one shortcut request with the confirmed choice or cancel just its pin.
