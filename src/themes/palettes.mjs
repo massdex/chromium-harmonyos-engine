@@ -107,9 +107,25 @@ bool RemovePalette(Profile* profile,
   }
   ScopedDictPrefUpdate saved(profile->GetPrefs(), kPalettes);
   auto* list = saved->FindList(kSwatches);
-  return list && list->EraseIf([&](const base::Value& item) {
-    return Matches(item, colors);
-  }) != 0;
+  if (!list || !list->EraseIf([&](const base::Value& item) {
+        return Matches(item, colors);
+      })) {
+    return false;
+  }
+
+  // A swatch can be in use on more than one base. Remove only its uses
+  // in this profile, in the same preference update as the list change.
+  std::vector<std::string> uses;
+  for (auto [name, value] : profile->GetPrefs()->GetDict(kPalettes)) {
+    if ((name.starts_with("preset:") || name.starts_with("extension:")) &&
+        Matches(value, colors)) {
+      uses.emplace_back(name);
+    }
+  }
+  for (const auto& name : uses) {
+    saved->Remove(name);
+  }
+  return true;
 }
 
 bool SetPalette(Profile* profile,
@@ -143,6 +159,16 @@ bool SetPalette(Profile* profile,
     saved->Remove(key);
   }
   return true;
+}
+
+void ClearPresetOverride(Profile* profile) {
+  // Only an explicit built-in choice wins over its old exact colours.
+  // A legacy override can exist even after its swatch was removed.
+  const std::string key = ThemeKey(profile);
+  if (key.starts_with("preset:") &&
+      profile->GetPrefs()->GetDict(kPalettes).FindDict(key)) {
+    SetPalette(profile, key, std::nullopt);
+  }
 }
 
 bool FollowProfile(Profile* profile) {

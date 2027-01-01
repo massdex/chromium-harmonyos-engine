@@ -14,7 +14,7 @@ const header = readFileSync('src/themes/ohos_appearance.h', 'utf8')
 const storage = service.match(/^namespace ohos_appearance \{[^]*?^}  \/\/ namespace ohos_appearance/m)?.[0] ?? ''
 const fixture = readFileSync('test/themes/profile.inc', 'utf8') +
     header.slice(header.indexOf('namespace ohos_appearance {'), header.indexOf('};', header.indexOf('struct Palette')) + 2) +
-    '}\n' + storage.replace(/^(std::optional<(?:SkColor|Palette)>|bool|std::string|std::vector<Palette>|base::DictValue) /gm, 'constexpr $1 ') +
+    '}\n' + storage.replace(/^(std::optional<(?:SkColor|Palette)>|void|bool|std::string|std::vector<Palette>|base::DictValue) /gm, 'constexpr $1 ') +
     '\nusing namespace ohos_appearance;\nconstexpr Palette choice{0xff000000, 0xfffefdfc, 0xff00824f};\n'
 
 test('local overrides survive a switch and never cross profiles or preset keys', () => {
@@ -54,7 +54,7 @@ static_assert([] {
   if (GetPalette(&p)) return false;
   p.extension = true;
   if (!GetPalette(&p)->page_selection) return false;
-  p.prefs.entry.selection.reset();
+  p.prefs.entries.front().second.selection.reset();
   if (GetPalette(&p)->page_selection) return false;
   return SetPalette(&p, key, std::nullopt) && !GetPalette(&p);
 }());`)
@@ -85,9 +85,9 @@ static_assert([] {
                      Palette{choice.frame, choice.toolbar, 0x01010101}}) {
     if (SetPalette(&p, id, value) || GetPalette(&p) != choice) return false;
   }
-  p.prefs.entry.accent.reset();
+  p.prefs.entries.front().second.accent.reset();
   if (GetPalette(&p)) return false;
-  p.prefs.entry.accent = -1;
+  p.prefs.entries.front().second.accent = -1;
   return !GetPalette(&p);
 }());
 `)
@@ -113,7 +113,7 @@ static_assert([] {
   if (SavedPalettes(&p) != items || GetPalette(&p) ||
       RemovePalette(&p, key, choice)) return false;
   p.extension = true;
-  if (!RemovePalette(&p, key, choice) || GetPalette(&p) != choice ||
+  if (!RemovePalette(&p, key, choice) || GetPalette(&p) ||
       RemovePalette(&p, key, choice)) return false;
   if (!SetPalette(&p, key, {}) || SavedPalettes(&p).size() != 1) return false;
   p.private_mode = true;
@@ -125,6 +125,82 @@ static_assert([] {
 `)
   assert.match(panel('.mojom'), /array<WindowPalette> saved_palettes;/)
   assert.match(panel('_page_handler.cc'), /ohos_appearance::RemovePalette\(/)
+})
+
+test('delete removes matching uses and preserves other triples, profiles and stale requests', () => {
+  compile(fixture + `
+static_assert([] {
+  Profile p, other;
+  auto black = choice;
+  black.toolbar = black.frame;
+  black.accent = 0xffffffff;
+  black.page_selection = true;
+  const auto extension = ThemeKey(&p);
+  if (!SetPalette(&p, extension, choice) || !SetPalette(&other, extension, black))
+    return false;
+  p.extension = false;
+  p.seed = 0;
+  const auto first = ThemeKey(&p);
+  if (!SetPalette(&p, first, black)) return false;
+  p.seed = 9;
+  const auto violet = ThemeKey(&p);
+  black.page_selection = false;
+  if (!SetPalette(&p, violet, black) || RemovePalette(&p, first, black) ||
+      GetPalette(&p) != black) return false;
+  p.managed = true;
+  if (RemovePalette(&p, violet, black)) return false;
+  p.managed = false;
+  if (!RemovePalette(&p, violet, black) || GetPalette(&p) ||
+      RemovePalette(&p, violet, black)) return false;
+  p.seed = 0;
+  if (GetPalette(&p)) return false;
+  p.extension = true;
+  return GetPalette(&p) == choice && SavedPalettes(&p).size() == 1 &&
+         GetPalette(&other)->page_selection && SavedPalettes(&other).size() == 1;
+}());`)
+})
+
+test('explicit Default, grey, Violet and hue replace earlier overrides on the destination', () => {
+  const picker = files.get('chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc')
+  const select = 'ohos_appearance::ClearPresetOverride(profile_);'
+  assert(picker)
+  const handlers = [
+    [picker, 'ThemeColorPickerHandler::SetDefaultColor', 'SetUserColor(std::nullopt)'],
+    [picker, 'ThemeColorPickerHandler::SetGreyDefaultColor', 'SetIsGrayscale(true)'],
+    [picker, 'ThemeColorPickerHandler::SetSeedColor', 'SetUserColorAndBrowserColorVariant(seed_color, variant)'],
+    [panel('_page_handler.cc'), 'CustomizeChromePageHandler::SetDefaultColor', 'UseDefaultTheme()'],
+  ]
+  for (const [source, method, call] of handlers) {
+    const body = source.split('void ' + method + '(')[1].split('\n}')[0]
+    assert(body.includes(call) && body.indexOf(select) > body.indexOf(call), method)
+  }
+  assert.match(picker, /SetSeedColorFromHue\(float hue\) \{\s*SetSeedColor\(HueToSkColor/)
+  compile(fixture + `
+static_assert([] {
+  Profile p;
+  if (!SetPalette(&p, ThemeKey(&p), choice)) return false;
+  ClearPresetOverride(&p);
+  if (GetPalette(&p) != choice) return false;
+  p.extension = false;
+  for (unsigned seed : {0u, 9u}) {
+    p.seed = seed;
+    if (!SetPalette(&p, ThemeKey(&p), choice)) return false;
+    // .23 could leave this override with no corresponding swatch.
+    p.prefs.swatches.clear();
+    p.seed = 4;
+    ClearPresetOverride(&p);
+    p.seed = seed;
+    if (GetPalette(&p) != choice) return false;
+    ClearPresetOverride(&p);
+    if (GetPalette(&p)) return false;
+    // Re-selecting the base in place must retain the saved choice.
+    if (!SetPalette(&p, ThemeKey(&p), choice)) return false;
+    ClearPresetOverride(&p);
+    if (GetPalette(&p) || SavedPalettes(&p).size() != 1) return false;
+  }
+  p.extension = true;
+  return GetPalette(&p) == choice;
+}());`)
 })
 
 test('the existing Customize panel receives all three values and the two local controls', () => {

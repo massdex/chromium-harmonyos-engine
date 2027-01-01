@@ -63,22 +63,25 @@ struct Preferences {
     return key == "swatches" ? &swatches : nullptr;
   }
   constexpr base::ListValue* EnsureList(std::string_view key) { return FindList(key); }
-  std::string key;
-  base::DictValue entry;
+  std::vector<std::pair<std::string, base::DictValue>> entries;
+  constexpr auto begin() const { return entries.begin(); }
+  constexpr auto end() const { return entries.end(); }
   bool follow = true, writable = true;
   constexpr bool IsUserModifiablePreference(const char*) const { return writable; }
   constexpr bool GetBoolean(const char*) const { return follow; }
   constexpr void SetBoolean(const char*, bool value) { follow = value; }
   constexpr Preferences& GetDict(const char*) { return *this; }
   constexpr const base::DictValue* FindDict(const std::string& id) const {
-    return id == key ? &entry : nullptr;
+    for (auto& [name, item] : entries)
+      if (id == name) return &item;
+    return nullptr;
   }
   constexpr void Set(const std::string& id, base::DictValue colors) {
-    key = id;
-    entry = colors;
+    Remove(id);
+    entries.emplace_back(id, colors);
   }
   constexpr void Remove(const std::string& id) {
-    if (key == id) key.clear();
+    std::erase_if(entries, [&](const auto& item) { return item.first == id; });
   }
 };
 

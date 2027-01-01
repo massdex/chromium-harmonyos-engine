@@ -89,6 +89,11 @@
   padding-block: 8px;
 }
 
+#appColours {
+  overflow-wrap: anywhere;
+  padding-inline: var(--sp-card-inline-padding);
+}
+
 .paletteFollow cr-toggle {
   flex-shrink: 0;
 }

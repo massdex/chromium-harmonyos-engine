@@ -38,12 +38,14 @@ std::string ThemeKey(Profile* profile);
 std::optional<Palette> GetPalette(Profile* profile);
 // List colour choices without copying the active theme's selection preference.
 std::vector<Palette> SavedPalettes(Profile* profile);
-// Delete this triple without editing the currently displayed colours.
+// Remove the saved triple and its matching local uses together.
 bool RemovePalette(Profile* profile, const std::string& key, Palette colors);
 // Apply or remove the current theme's local override if the target is current.
 bool SetPalette(Profile* profile,
                 const std::string& key,
                 std::optional<Palette> palette);
+// Restore the selected built-in preset on an explicit picker action.
+void ClearPresetOverride(Profile* profile);
 // Query whether the profile supplies colours for ordinary web apps.
 bool FollowProfile(Profile* profile);
 // Select browser or site styling without modifying any installed app.

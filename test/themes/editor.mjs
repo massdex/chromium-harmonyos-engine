@@ -215,7 +215,7 @@ test('native picker routes the saved swatch, its separate ×, the eyedropper and
     '//resources/cr_elements/i18n_mixin_lit.js': {I18nMixinLit: base => base},
     '//resources/js/event_tracker.js': {EventTracker: Events},
     './theme_color_picker.mojom-webui.js': {browserProxyFactory: {getInstance: () => ({})}},
-    './color_utils.js': {EMPTY_COLOR: {}, ColorType: {NONE: 0, CUSTOM: 1}},
+    './color_utils.js': {EMPTY_COLOR: {}, ColorType: {NONE: 0, CUSTOM: 1, DEFAULT: 2, GREY: 3, CHROME: 4}},
     './theme_color_picker.html.js': load(pending.get(directory + 'theme_color_picker.html.ts'), modules),
     './theme_hue_slider_dialog.html.js': load(pending.get(directory + 'theme_hue_slider_dialog.html.ts'), modules),
   }
@@ -247,8 +247,45 @@ test('native picker routes the saved swatch, its separate ×, the eyedropper and
   assert.deepEqual(dialogEvents, ['show', 'listen', 'left', 'top', 'clear'])
   assert.deepEqual(fired, [['palette-choice', false, item], ['palette-choice', true, item],
     ['palette-closed', undefined, undefined]])
+  const violet = {name: 'Violet', seed: {value: 9}, variant: 3}
+  const middle = {name: 'Green', seed: {value: 4}, variant: 3}
+  picker.colors_ = [middle, violet]
+  function checkTick(theme, overridden, items, selected) {
+    picker.theme_ = theme
+    picker.palette = {items, overridden}
+    picker.willUpdate(new Map([['palette', null], ['selectedColor_', null]]))
+    const checked = bindings(picker.render(), '?checked')
+    assert.deepEqual(checked, checked.map((_, i) => i === selected))
+    assert.deepEqual(bindings(picker.render(), 'aria-checked'), checked)
+  }
+  const saved = [{...item, active: false}]
+  const purple = {foregroundColor: {}, seedColor: violet.seed, browserColorVariant: 3}
+  checkTick({}, true, [item], 4)
+  checkTick({}, false, saved, 0)
+  checkTick({...purple, seedColor: middle.seed}, false, saved, 2)
+  checkTick(purple, true, [item], 4)
+  checkTick(purple, false, [], 3)
+  // Upgrade from .23 with an orphaned override, then reselect Violet.
+  checkTick(purple, true, [], 4)
+  checkTick(purple, false, [], 3)
+  checkTick({}, false, [], 0)
+  checkTick({isGreyBaseline: true}, false, [], 1)
+  picker.colors_ = []
   picker.palette = null
   assert.equal(bindings(picker.render(), '@click').length, 3)
+})
+
+test('app theme row and delete button share the native card and corner insets', () => {
+  const panelCss = pending.get(panel + '.css')
+  const pickerCss = pending.get(directory + 'theme_color_picker.css')
+  const row = panelCss.match(/#appColours\s*\{([^}]+)\}/)?.[1] ?? ''
+  assert.match(row, /padding-inline: var\(--sp-card-inline-padding\);/)
+  assert.match(row, /overflow-wrap: anywhere;/)
+  assert.match(panelCss, /\.paletteFollow cr-toggle\s*\{[^}]*flex-shrink: 0;/)
+  const button = pickerCss.match(/\.remove-swatch\s*\{([^}]+)\}/)?.[1] ?? ''
+  assert.match(button, /margin: 0;/)
+  assert.match(button, /inset-inline-start: 0;/)
+  assert.match(button, /inset-block-start: 0;/)
 })
 
 test('window colours use class handlers, reactive state and a declarative template', () => {
@@ -335,7 +372,7 @@ test('page selection requires an explicit Apply and follows the active theme', a
   assert.equal(editor(element).selection, false)
 })
 
-test('saved black and white, selected ring, removal, and detached override', async () => {
+test('black and white apply, deletion, and recovery of a legacy detached override', async () => {
   const {element, send, writes} = fixture()
   const black = {value: 0xff000000}
   const dark = {frame: black, toolbar: black, accent: {value: 0xffffffff}, pageSelection: false}
@@ -352,6 +389,9 @@ test('saved black and white, selected ring, removal, and detached override', asy
   assert.equal(after.disabled[0], true)
   await after.choose(after.swatches[0], true)
   assert.deepEqual(writes, [['installed', highlighted], ['remove', 'installed', highlighted]])
+  send({savedPalettes: [], hasWindowPalette: false})
+  assert.equal(editor(element).disabled[0], true)
+  assert.equal(editor(element).values[0], '#010203')
   send({savedPalettes: [], hasWindowPalette: true, windowPalette: highlighted})
   assert.equal(editor(element).disabled[0], false)
   assert.equal(editor(element).swatches.length, 0)

@@ -49,6 +49,7 @@ const chips = `.saved-colour {
       var(--cr-fallback-color-neutral-container));
   inset-block-start: 0;
   inset-inline-start: 0;
+  margin: 0;
   position: absolute;
 }
 

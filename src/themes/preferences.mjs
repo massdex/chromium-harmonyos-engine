@@ -109,12 +109,35 @@ function patchService(stage) {
   ])
 }
 
+const selectPreset = '  ohos_appearance::ClearPresetOverride(profile_);'
+
+function patchPresetChoices(stage) {
+  const header = '#include "chrome/browser/themes/theme_service.h"'
+  const calls = [
+    'SetUserColor(std::nullopt)',
+    'SetIsGrayscale(true)',
+    'SetUserColorAndBrowserColorVariant(seed_color, variant)',
+  ]
+  // Resolve the destination after the native service has selected it. Hue
+  // already goes through SetSeedColor. Sync and startup do not use these UI actions.
+  stage('chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc',
+      'c31a69480aa54e15cf5221d5dea54791eae58c21ab92cc4a7c867f91a6303af6', [
+    [header, include + '\n' + header],
+    ...calls.map(call => {
+      const action = '  theme_service_->' + call + ';\n  theme_service_->UseDeviceTheme(false);'
+      return [action, action + '\n' + selectPreset]
+    }),
+  ])
+}
+
 function patchPanel(stage) {
   const data = '  source->AddLocalizedStrings(kLocalizedStrings);'
   const imports = '#include "ui/base/webui/web_ui_util.h"'
   const title = '  void SetDefaultColor() override;'
   const update = '  page_->SetTheme(std::move(theme));'
-  const setDefault = 'void CustomizeChromePageHandler::SetDefaultColor() {'
+  const setDefault = `void CustomizeChromePageHandler::SetDefaultColor() {
+  theme_service_->UseDeviceTheme(false);
+  theme_service_->UseDefaultTheme();`
   const after = '#include "chrome/browser/themes/theme_service.h"'
   const defaultColor = '  SetDefaultColor();'
   const shape = '// A generic theme.\nstruct Theme {'
@@ -173,7 +196,7 @@ ${shape}
     ['#include "ui/color/color_provider.h"',
      '#include "ui/color/color_id.h"\n#include "ui/color/color_provider.h"'],
     [after, include + '\n' + after],
-    [setDefault, methods + '\n' + setDefault],
+    [setDefault, methods + '\n' + setDefault + '\n' + selectPreset],
     [update, paletteState + update]
   ])
 }
@@ -182,4 +205,5 @@ ${shape}
 export function patchWindowPreferences(stage) {
   patchService(stage)
   patchPanel(stage)
+  patchPresetChoices(stage)
 }

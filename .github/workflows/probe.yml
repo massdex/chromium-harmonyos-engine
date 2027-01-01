@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-a85fc6b49ee633c33affa5b935ca4ba005050a04-{0}-53111520732-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-67eef229859a7627e13ae643a734057da539e05b-{0}-53144755353-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -451,16 +451,16 @@ jobs:
           echo "d383dcc95503e33ae48c25f0ceb3199af06a63de95e74814a66b5d7a59329447  changes/widgets/catalogue.mjs" | sha256sum -c -
           echo "31c10980bad3d3c81a8d474140ee6dd44f860f7ab2bd543a27b945b39d672459  changes/widgets/launch.mjs" | sha256sum -c -
           echo "fa316dd33e96ff5d8400863af89496b10fc981fe60680435232d59123b01158e  changes/themes/library.mjs" | sha256sum -c -
-          echo "b7f862a4fa3ce96b84675aca1d05eb49aabdc137588c38b798dd80697e84d25a  changes/themes/preferences.mjs" | sha256sum -c -
+          echo "6c3bc76edbbeaea6fcbf39f266131bb933b59228c75b231638a4bed1a7655b8d  changes/themes/preferences.mjs" | sha256sum -c -
           echo "361a59b010c6b8db35a2c5c27801d3edcb0dfbd94a4e389741149084bda39536  changes/themes/editor.mjs" | sha256sum -c -
           echo "8c582f150914a2ad507958f4671d49a1c08c04cb875d1464a0afb5b0a843aeaa  changes/themes/surfaces.mjs" | sha256sum -c -
-          echo "5a34bd23232e0ef26ce91712a6cffed8ae75e980e7afadb47d524370de6e403d  changes/themes/ohos_appearance.h" | sha256sum -c -
+          echo "a55320cab71a072aa5320d07a7648c25d4e1fccb0ba3b209b44f96cdfe2ee657  changes/themes/ohos_appearance.h" | sha256sum -c -
           echo "152dae0989ab1d7f2eb9112b661505a05298c6cc6267877ba69c7e03e2ee4bdf  changes/themes/categories.mjs" | sha256sum -c -
-          echo "24b1a4bb72c26ef3da5c65abeedaa2e65ae42db322ce85670f65c8bec2063b8a  changes/themes/editor.css" | sha256sum -c -
+          echo "b7ae6f5b64a04e3615b26a80cdac7474ab8d17b017613f1e64bae17b56d054ec  changes/themes/editor.css" | sha256sum -c -
           echo "7b242ef33556ffa0cec01447810bce5034c5bcdea6f979554030cdd0bea87ea3  changes/themes/selection.mjs" | sha256sum -c -
           echo "cdae9a6d5a64b10fc6f3557a28df4e5d6585f2bdecd1ed3ce645ee3362413310  changes/themes/fields.mjs" | sha256sum -c -
-          echo "c722552a57758271a52a9e1cb36abe81cb9033a85d11949745ecf5e7c6f4e647  changes/themes/palettes.mjs" | sha256sum -c -
-          echo "fb83490dbbd9f2033a7e31b62f47edfb18ff91dfb7d99db319c467df07a7a534  changes/themes/picker.mjs" | sha256sum -c -
+          echo "5f7b37eb8c54c00a6c882ee2a8ffbc83e96a901273d81fe2f309af7c3da0cdeb  changes/themes/palettes.mjs" | sha256sum -c -
+          echo "87b8a1ec28df39b6283b20b2fb7b895726d09e0a1410409a78e8a3385c61fad3  changes/themes/picker.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # A whole group may reuse its first commit time only if every
           # edited path and byte still matches. Leave all other inputs fresh.
@@ -477,7 +477,7 @@ jobs:
           head -20 edits.sha256 > original-edits.sha256
           stamp_verified_edits original-edits.sha256 1798540482 84eccb7ac939440a82bb64a4a007815b854543b2e1aa36ffd9e4c231242a04de
           # 5295a1d first compiled these Blink, Mojo and browser changes together.
-          sed -n '104,111p' edits.sha256 > selection-edits.sha256
+          sed -n '105,112p' edits.sha256 > selection-edits.sha256
           stamp_verified_edits selection-edits.sha256 1798785529 79b923621f12224461896b8e0bb56c4aedb074f8e68184b50b301282210cbbce
           # OHOS exposes RTLD_DI_LINKMAP without dlinfo. Use LiteRT's own
           # logging fallback. Pin the edit time after the previous compile.
