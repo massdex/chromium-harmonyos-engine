@@ -48,10 +48,12 @@ function editPaletteRow(
 `
 
 const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>> = {};
-  protected paletteSaving_ = false;
-  protected paletteError_ = false;
+  protected accessor paletteSaving_: boolean = false;
+  protected accessor paletteError_: boolean = false;
+  protected accessor paletteState_:
+      ReturnType<AppearanceElement['computePaletteState_']>|null = null;
 
-  protected paletteRows_(theme: Theme) {
+  private computePaletteState_(theme: Theme) {
     const labels = {
       frame: this.i18n('windowPaletteFrame'),
       toolbar: this.i18n('windowPaletteToolbar'),
@@ -63,7 +65,7 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
       blue: this.i18n('windowPaletteBlue'),
     };
     const parts: PalettePart[] = ['frame', 'toolbar', 'accent'];
-    return parts.map(part => {
+    const rows = parts.map(part => {
       const original = theme.windowPalette[part];
       const row = this.paletteDraft_[part] ?? paletteRow(original);
       const invalidHex = !validHex(row.hex);
@@ -78,14 +80,25 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
         changed: row.swatch !== skColorToHexColor(original),
       };
     });
+    return {
+      rows,
+      invalid: rows.some(item => item.invalid),
+      changed: rows.some(item => item.changed),
+    };
   }
 
-  protected onPaletteInput_(
-      part: PalettePart, field: keyof PaletteRow, event: Event) {
+  protected onPaletteInput_(event: Event) {
     const theme = this.theme_;
     const input = event.currentTarget;
     if (!theme?.windowPaletteEditable || this.paletteSaving_ ||
         !(input instanceof HTMLInputElement)) {
+      return;
+    }
+    const part = input.dataset['part'];
+    const field = input.dataset['field'];
+    if ((part !== 'frame' && part !== 'toolbar' && part !== 'accent') ||
+        (field !== 'swatch' && field !== 'hex' && field !== 'red' &&
+         field !== 'green' && field !== 'blue')) {
       return;
     }
     const row = this.paletteDraft_[part] ?? paletteRow(theme.windowPalette[part]);
@@ -94,7 +107,20 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     this.requestUpdate();
   }
 
-  protected discardPalette_() {
+  protected onPaletteToggle_(e: Event) {
+    if (e.currentTarget instanceof HTMLDetailsElement && !e.currentTarget.open) {
+      this.discardPalette_();
+    }
+  }
+
+  protected onPaletteKeydown_(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      this.closePalette_();
+    }
+  }
+
+  private discardPalette_() {
     this.paletteDraft_ = {};
     this.paletteError_ = false;
     this.requestUpdate();
@@ -110,7 +136,13 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     }
   }
 
-  protected async savePalette_(action: 'apply'|'reset'|'follow') {
+  protected async onPaletteClick_(e: Event) {
+    const action = (e.currentTarget as HTMLElement).dataset['action'];
+    if (action === 'follow') {
+      e.preventDefault();
+    } else if (action !== 'apply' && action !== 'reset') {
+      return;
+    }
     const theme = this.theme_;
     if (!theme?.windowPaletteEditable || this.paletteSaving_ ||
         (action === 'reset' && !theme.hasWindowPalette)) {
@@ -119,8 +151,8 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
 
     let palette: Theme['windowPalette']|null = null;
     if (action === 'apply') {
-      const rows = this.paletteRows_(theme);
-      if (rows.some(item => item.invalid) || !rows.some(item => item.changed)) {
+      const {rows, invalid, changed} = this.computePaletteState_(theme);
+      if (invalid || !changed) {
         return;
       }
       palette = {...theme.windowPalette};
@@ -132,7 +164,6 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     const handler = this.apiProxy_.handler;
     this.paletteSaving_ = true;
     this.paletteError_ = false;
-    this.requestUpdate();
     try {
       const {accepted} = action === 'follow' ?
           await handler.setFollowBrowserTheme(!theme.followBrowserTheme) :
@@ -146,7 +177,6 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
       this.paletteError_ = true;
     } finally {
       this.paletteSaving_ = false;
-      this.requestUpdate();
       handler.updateTheme();
     }
   }
@@ -160,51 +190,45 @@ const presetHint = `<p id="presetHint" ?hidden="\${!this.theme_?.windowPaletteEd
 `
 
 const controls = `
-\${this.theme_?.windowPaletteEditable ? html\`
+\${this.theme_?.windowPaletteEditable && this.paletteState_ ? html\`
   <div id="windowPalette">
-    <details @toggle="\${(e: Event) => {
-      if (e.currentTarget instanceof HTMLDetailsElement && !e.currentTarget.open) {
-        this.discardPalette_();
-      }
-    }}" @keydown="\${(e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        this.closePalette_();
-      }
-    }}">
+    <details @toggle="\${this.onPaletteToggle_}"
+        @keydown="\${this.onPaletteKeydown_}">
       <summary>$i18n{windowPaletteTitle}</summary>
-      \${rows.map(({part, label, row, rgb, invalidHex}) => html\`
+      \${this.paletteState_.rows.map(({part, label, row, rgb, invalidHex}) => html\`
         <fieldset ?disabled="\${this.paletteSaving_}">
           <legend style="--sample: \${row.swatch}">\${label}</legend>
           <div class="paletteFields">
             <input type="color" aria-label="\${label}" .value="\${row.swatch}"
-                @input="\${(e: Event) => this.onPaletteInput_(part, 'swatch', e)}">
+                data-part="\${part}" data-field="swatch"
+                @input="\${this.onPaletteInput_}">
             <label>$i18n{windowPaletteHex}
               <input dir="ltr" type="text" .value="\${row.hex}"
                   spellcheck="false" aria-invalid="\${invalidHex}"
-                  @input="\${(e: Event) => this.onPaletteInput_(part, 'hex', e)}">
+                  data-part="\${part}" data-field="hex"
+                  @input="\${this.onPaletteInput_}">
             </label>
             \${rgb.map(item => html\`
               <label>\${item.label}
                 <input dir="ltr" type="text" inputmode="numeric"
                     .value="\${item.value}" aria-invalid="\${item.invalid}"
-                    @input="\${(e: Event) =>
-                        this.onPaletteInput_(part, item.channel, e)}">
+                    data-part="\${part}" data-field="\${item.channel}"
+                    @input="\${this.onPaletteInput_}">
               </label>
             \`)}
           </div>
         </fieldset>
       \`)}
-      <div role="alert" ?hidden="\${!invalid}">$i18n{windowPaletteInvalid}</div>
+      <div role="alert" ?hidden="\${!this.paletteState_.invalid}">$i18n{windowPaletteInvalid}</div>
       <div class="paletteActions">
         <cr-button class="action-button"
-            ?disabled="\${this.paletteSaving_ || invalid ||
-                !rows.some(item => item.changed)}"
-            @click="\${() => this.savePalette_('apply')}">
+            ?disabled="\${this.paletteSaving_ || this.paletteState_.invalid ||
+                !this.paletteState_.changed}"
+            data-action="apply" @click="\${this.onPaletteClick_}">
           $i18n{windowPaletteApply}
         </cr-button>
         <cr-button ?disabled="\${this.paletteSaving_ || !this.theme_.hasWindowPalette}"
-            @click="\${() => this.savePalette_('reset')}">
+            data-action="reset" @click="\${this.onPaletteClick_}">
           $i18n{windowPaletteReset}
         </cr-button>
         <cr-button @click="\${this.closePalette_}">$i18n{close}</cr-button>
@@ -212,10 +236,8 @@ const controls = `
     </details>
     <label class="paletteFollow">
       <input type="checkbox" .checked="\${this.theme_.followBrowserTheme}"
-          ?disabled="\${this.paletteSaving_}" @click="\${(e: Event) => {
-            e.preventDefault();
-            return this.savePalette_('follow');
-          }}">
+          ?disabled="\${this.paletteSaving_}" data-action="follow"
+          @click="\${this.onPaletteClick_}">
       $i18n{windowPaletteFollow}
     </label>
     <div role="alert" ?hidden="\${!this.paletteError_}">$i18n{windowPaletteError}</div>
@@ -231,6 +253,13 @@ export function patchThemeEditor(stage, styles) {
   const theme = '        this.theme_ = theme;'
   stage(panel + '.ts', '70b9cd48850e61b0d6a455a17e5b6fb44c14dd6402985d8e8ba34a992c2f55bb', [
     [imports, imports + '\n' + colors],
+    ['      showColorPicker_: {type: Boolean},', `      paletteSaving_: {type: Boolean, state: true},
+      paletteError_: {type: Boolean, state: true},
+      paletteState_: {type: Object, state: true},
+      showColorPicker_: {type: Boolean},`],
+    ['    super.willUpdate(changedProperties);', `    super.willUpdate(changedProperties);
+    this.paletteState_ = this.theme_?.windowPaletteEditable ?
+        this.computePaletteState_(this.theme_) : null;`],
     [base, rows + '\n' + base],
     [connect, editor + connect],
     [theme, `        if (this.theme_?.appearanceKey !== theme.appearanceKey ||
@@ -241,13 +270,8 @@ export function patchThemeEditor(stage, styles) {
     ['return !!this.theme_ && !this.theme_.thirdPartyThemeInfo;',
      'return !!this.theme_;'],
   ])
-  const render = '  return html`<!--_html_template_start_-->'
   const endPicker = '</cr-theme-color-picker>'
   stage(panel + '.html.ts', 'e2b9c93d0fdff31531990c41ead4ba083c5a2ebcadb9bfcbd487ae5fff0209be', [
-    [render, `  const rows = this.theme_?.windowPaletteEditable ?
-      this.paletteRows_(this.theme_) : [];
-  const invalid = rows.some(item => item.invalid);
-` + render],
     [picker, presetHint + picker],
     [endPicker, endPicker + controls],
   ])

@@ -11,8 +11,10 @@ const actions = `  private async refreshInstalledThemes_() {
     }
   }
 
-  protected async applyInstalledTheme_(id: string) {
-    if (this.applyingTheme_ || this.theme_?.thirdPartyThemeInfo?.id === id) {
+  protected async onInstalledThemeClick_(e: Event) {
+    const id = (e.currentTarget as HTMLElement).dataset['themeId'];
+    if (!id || this.applyingTheme_ ||
+        this.theme_?.thirdPartyThemeInfo?.id === id) {
       return;
     }
     this.applyingTheme_ = true;
@@ -38,7 +40,8 @@ const buttons = `  \${this.installedThemes_.length ? html\`
         aria-busy="\${this.applyingTheme_}">
       <h3 id="installedThemesTitle">$i18n{themesOnDevice}</h3>
       \${this.installedThemes_.map(item => html\`
-        <cr-button @click="\${() => this.applyInstalledTheme_(item.id)}"
+        <cr-button data-theme-id="\${item.id}"
+            @click="\${this.onInstalledThemeClick_}"
             aria-pressed="\${this.theme_?.thirdPartyThemeInfo?.id === item.id}">
           <bdi dir="auto">\${item.name}</bdi>
         </cr-button>
@@ -67,7 +70,7 @@ const styles = `#installedThemes,
   white-space: nowrap;
 }
 
-#installedThemes [aria-pressed="true"] {
+#installedThemes [aria-pressed='true'] {
   --cr-button-border: 2px solid currentColor;
   font-weight: bold;
 }

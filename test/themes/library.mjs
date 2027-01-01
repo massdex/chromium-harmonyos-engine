@@ -75,7 +75,10 @@ test('The reply reflects the completed build, including refusal and cancellation
 test('Change theme keeps store themes separate from background collections', () => {
   const html = staged.get(categories + 'html.ts')
   const page = staged.get(categories + 'ts')
-  assert.match(html, /installedThemes_\.map[^]*<cr-button[^]*applyInstalledTheme_\(item.id\)/)
+  assert.match(html, /installedThemes_\.map[^]*<cr-button data-theme-id="\$\{item.id\}"[^]*onInstalledThemeClick_/)
+  assert.match(page, /dataset\['themeId'\]/)
+  assert.doesNotMatch(html, /@[-\w]+="\$\{[^}]*=>/)
+  assert.doesNotMatch(staged.get(categories + 'css'), /aria-pressed="/)
   assert.match(html, /aria-pressed="[^"]*thirdPartyThemeInfo\?\.id === item.id/)
   assert.match(html, /role="alert"[^]*<cr-grid[^]*collections_\.map[^]*chromeWebStoreTile/)
   assert.match(page, /this\.theme_ = theme;\s*void this\.refreshInstalledThemes_\(\)/)

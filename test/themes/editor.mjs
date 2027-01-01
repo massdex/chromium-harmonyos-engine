@@ -125,19 +125,45 @@ function fixture() {
 }
 
 function editor(element) {
+  element.willUpdate(new Map())
   const view = element.render()
   const section = view.values.find(value => value?.parts?.[0].includes('id="windowPalette"'))
   assert(section)
   const [apply, reset, close, follow] = bindings(section, '@click')
+  const click = (handler, action) =>
+    handler.call(element, {currentTarget: {dataset: {action}}, preventDefault() {}})
+  const parts = bindings(section, 'data-part')
+  const fields = bindings(section, 'data-field')
+  assert.deepEqual(parts, ['frame', 'toolbar', 'accent'].flatMap(part=>Array(5).fill(part)))
+  assert.deepEqual(fields, Array(3).fill(['red', 'green', 'blue']).flat())
   return {
     values: bindings(section, '.value'),
     checked: bindings(section, '.checked')[0],
     error: !bindings(section, '?hidden').at(-1),
     disabled: bindings(section, '?disabled').slice(-3),
-    input: (index, value) => bindings(section, '@input')[index]({currentTarget: new Input(value)}),
-    apply, reset, close: () => close.call(element), follow: () => follow({preventDefault() {}}),
+    input(index, value) {
+      const input = new Input(value)
+      const part = parts[index]
+      const field = ['swatch', 'hex', ...fields.slice(0, 3)][index % 5]
+      input.dataset = {part, field}
+      bindings(section, '@input')[index].call(element, {currentTarget: input})
+    },
+    apply: () => click(apply, 'apply'), reset: () => click(reset, 'reset'),
+    close: () => close.call(element), follow: () => click(follow, 'follow'),
   }
 }
+
+test('window colours use class handlers, reactive state and a declarative template', () => {
+  const template = pending.get(panel + '.html.ts')
+  const source = pending.get(panel + '.ts')
+  assert.doesNotMatch(template, /@[-\w]+="\$\{[^}]*=>|^\s*(?:const|let|if)\b/m)
+  for (const property of ['paletteSaving_', 'paletteError_', 'paletteState_']) {
+    assert(source.includes(property + ': {type:'))
+    assert(source.includes('protected accessor ' + property + ':'))
+  }
+  for (const action of ['apply', 'reset', 'follow']) assert(template.includes('data-action="' + action + '"'))
+  for (const field of ['hex', 'swatch']) assert(template.includes('data-field="' + field + '"'))
+})
 
 test('installed theme keeps presets and supports three independent precise colours', async () => {
   const {element, send, writes} = fixture()
