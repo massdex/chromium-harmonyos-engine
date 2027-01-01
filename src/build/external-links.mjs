@@ -7,6 +7,8 @@ const digest = 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c
 const includes = `#include "base/functional/callback_helpers.h"
 #include "base/memory/ref_counted.h"
 #include "base/strings/utf_string_conversions.h"
+#include "chrome/browser/lifetime/termination_notification.h"
+#include "chrome/browser/ui/web_applications/app_browser_controller.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h"
@@ -15,8 +17,13 @@ const includes = `#include "base/functional/callback_helpers.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
 #include "components/constrained_window/constrained_window_views.h"
+#include "components/keep_alive_registry/keep_alive_registry.h"
+#include "components/keep_alive_registry/keep_alive_types.h"
+#include "components/keep_alive_registry/scoped_keep_alive.h"
 #include "components/services/app_service/public/cpp/app_launch_params.h"
 #include "ohos/adapter/web_app/web_app_adapter.h"
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host.h"
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/models/dialog_model.h"
 #include "ui/base/models/simple_combobox_model.h"
@@ -135,10 +142,12 @@ ${widgetLaunch.start}
     constrained_window::ShowBrowserModal(std::move(model), parent);
   }
 
+${widgetLaunch.startup}
   void Unavailable() {
     if (!widget_app_.empty()) {
       if (Manager()) {
         ohos::adapter::WebAppAdapter::GetInstance().WidgetUnavailable();
+        FinishStartup(nullptr);
       }
       return;
     }
@@ -350,7 +359,9 @@ ${widgetLaunch.methods}
                 apps::LaunchContainer) {
     if (!window || !contents) {
       Unavailable();
+      return;
     }
+    FinishStartup(window.get());
   }
 
   const base::WeakPtr<BrowserWindowInterface> source_;
@@ -359,6 +370,8 @@ ${widgetLaunch.methods}
   base::FilePath path_;
   base::WeakPtr<Profile> profile_;
   std::unique_ptr<ScopedProfileKeepAlive> keep_alive_;
+  std::unique_ptr<ScopedKeepAlive> startup_;
+  base::CallbackListSubscription terminating_;
 };
 
 `
@@ -388,12 +401,24 @@ export function patchExternalLinks(stage) {
   const header = '#include "url/gurl.h"'
   const callback = 'void ProcessSingletonNotificationCallbackImpl('
   const active = '      auto* window = GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser();'
+  // The OS can request termination while the first app is waiting for
+  // registry readiness. This command does not require an active browser.
+  const exit = `          BrowserExitMonitorOhos::GetInstance().Reset();
+          chrome::AttemptUserExit();
+          result->ret_code = 0;
+          break;`
+  const quit = `      if (param.type == CommandType::kAppExit) {
+${exit.replace(/^  /gm, '')}
+      }
+`
   const reject = '          if (split != std::string::npos && !file) {'
   // Match the adapter declaration even when added headers expose another CommandResult.
   const result = 'std::shared_ptr<ohos::adapter::CommandResult> result'
   stage(command, digest, [
     [header, includes + '\n' + header],
     [callback, chooser + profiles + destinations + callback],
+    ['void ExecuteCommandSingleton::Register() {',
+     widgetLaunch.initial + 'void ExecuteCommandSingleton::Register() {'],
     [`void ExecuteCommandSingleton::OnExecute(CommandParameter& param,
                                         std::shared_ptr<CommandResult> result`,
      `void ExecuteCommandSingleton::OnExecute(
@@ -403,7 +428,8 @@ export function patchExternalLinks(stage) {
                  std::shared_ptr<CommandResult> result`,
      `const CommandParameter param,
                  ${result}`],
-    [active, widgetLaunch.admission + active],
+    ['        case CommandType::kAppExit:\n' + exit + '\n', ''],
+    [active, quit + widgetLaunch.admission + active],
     [reject, admission + reject]
   ])
 }

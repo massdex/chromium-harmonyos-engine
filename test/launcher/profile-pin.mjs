@@ -62,9 +62,15 @@ await test('Warm and cold pins use the same normal window without restoring anot
   assert.match(cc, /GetDesktopPinEntry\(name, profile\)[^]*OpenEmptyWindow\(profile, .*false\)/)
   assert.match(cc, /!base::IsLink\(path\) && !base::IsLink\(prefs\)/)
   const main = browser('chrome_browser_main.cc')
-  const selection = main.split('parsed_command_line.HasSwitch(kDesktopPin)')[1].split('bool last_used_profile_set')[0]
+  const selection = main.split('if (parsed_command_line.HasSwitch(kDesktopPin)) {')[1].split('bool last_used_profile_set')[0]
   assert.match(selection, /GetDesktopPinEntry[^]*HasSavedProfile[^]*GetProfile\(entry->GetPath\(\)\)[^]*GetDesktopPinEntry[^]*kError/)
   assert.doesNotMatch(selection, /GetFallbackStartupProfile|GetLastUsed|CreateProfile/)
+  assert.match(main, /profile_info.mode == StartupProfileMode::kError\) \{\s*if \(.*HasSwitch\(kStartupWidget\)\) \{\s*chrome::ExecuteCommandSingleton::RejectWidgetStartup\(\);/)
+  // A widget is allowed only with the saved-profile switch. Consume both
+  // before startup can open tabs or restore a different browser window.
+  assert.match(main, /HasSwitch\(kStartupWidget\) &&\s*!parsed_command_line.HasSwitch\(kDesktopPin\)[^]*StartupProfileMode::kError/)
+  assert.match(main, /RemoveSwitch\(kStartupWidget\)[^]*from_widget\s*\? chrome::ExecuteCommandSingleton::StartWidgetForProfile\(\s*pin_name, widget_app, profile\)/)
+  assert.match(main, /if \(\(from_pin \|\| from_widget\) && !started\)[^]*return content::RESULT_CODE_NORMAL_EXIT;/)
   assert.match(main, /!from_pin && !startup->HasSwitch\(switches::kAppId\)/)
   assert.match(main, /from_pin\s*\? chrome::ExecuteCommandSingleton::OpenPinnedProfile[^]*: browser_creator_->Start/)
 })

@@ -206,7 +206,11 @@ function windowCommand(stage) {
   static ProfileAttributesEntry* GetDesktopPinEntry(const std::string& name,
                                                     Profile* loaded);
   static bool HasSavedProfile(const base::FilePath& path);
-  static bool OpenPinnedProfile(const std::string& name, Profile* profile);`],
+  static bool OpenPinnedProfile(const std::string& name, Profile* profile);
+  static void RejectWidgetStartup();
+  static bool StartWidgetForProfile(const std::string& name,
+                                    const std::string& app_id,
+                                    Profile* profile);`],
     ['  ExecuteCommandSingleton();', '  static void LoadPinnedProfile(const std::string& name);\n\n  ExecuteCommandSingleton();']
   ])
   stage(command+'cc', 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c', [
@@ -230,7 +234,11 @@ function windowCommand(stage) {
   ])
 }
 
-const initial = `  if (parsed_command_line.HasSwitch(kDesktopPin)) {
+const initial = `  if (parsed_command_line.HasSwitch(kStartupWidget) &&
+      !parsed_command_line.HasSwitch(kDesktopPin)) {
+    return {nullptr, StartupProfileMode::kError};
+  }
+  if (parsed_command_line.HasSwitch(kDesktopPin)) {
     const auto name = parsed_command_line.GetSwitchValueASCII(kDesktopPin);
     auto* manager = g_browser_process->profile_manager();
     auto* entry =
@@ -253,25 +261,39 @@ function coldStart(stage) {
                               base::FilePath(), profile_info,
                               last_opened_profiles)`
   stage(browser+'chrome_browser_main.cc', '5ec429636f765616069b5ea5b2fbbfcc03a2bd6ae32601f40305b106e6b17717', [
-    ['namespace {', 'namespace {\nconstexpr char kDesktopPin[] = "ohos-profile-pin";'],
+    ['namespace {', 'namespace {\nconstexpr char kDesktopPin[] = "ohos-profile-pin";\nconstexpr char kStartupWidget[] = "ohos-widget-app";'],
     [profile, profile + `
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/ui/ohos/execute_command_singleton.h"`],
     ['  bool last_used_profile_set = false;', initial + '\n\n  bool last_used_profile_set = false;'],
+    [`  if (profile_info.mode == StartupProfileMode::kError) {
+    return content::RESULT_CODE_NORMAL_EXIT;`, `  if (profile_info.mode == StartupProfileMode::kError) {
+    if (base::CommandLine::ForCurrentProcess()->HasSwitch(kStartupWidget)) {
+      chrome::ExecuteCommandSingleton::RejectWidgetStartup();
+    }
+    return content::RESULT_CODE_NORMAL_EXIT;`],
     ['  std::vector<Profile*> last_opened_profiles;', `  auto* startup = base::CommandLine::ForCurrentProcess();
   const bool from_pin = startup->HasSwitch(kDesktopPin);
   const auto pin_name = startup->GetSwitchValueASCII(kDesktopPin);
+  const bool from_widget = startup->HasSwitch(kStartupWidget);
+  const auto widget_app = startup->GetSwitchValueASCII(kStartupWidget);
+  if (from_widget) {
+    startup->RemoveSwitch(kStartupWidget);
+  }
   if (from_pin) {
     startup->RemoveSwitch(kDesktopPin);
   }
   std::vector<Profile*> last_opened_profiles;`],
     ['  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {',
      '  if (!from_pin && !startup->HasSwitch(switches::kAppId)) {'],
-    ['  if (' + start + ') {', `  const bool started = from_pin
-      ? chrome::ExecuteCommandSingleton::OpenPinnedProfile(
-            pin_name, profile)
-      : ${start};
-  if (from_pin && !started) {
+    ['  if (' + start + ') {', `  const bool started = from_widget
+      ? chrome::ExecuteCommandSingleton::StartWidgetForProfile(
+            pin_name, widget_app, profile)
+      : from_pin
+          ? chrome::ExecuteCommandSingleton::OpenPinnedProfile(
+                pin_name, profile)
+          : ${start};
+  if ((from_pin || from_widget) && !started) {
     return content::RESULT_CODE_NORMAL_EXIT;
   }
   if (started) {`]

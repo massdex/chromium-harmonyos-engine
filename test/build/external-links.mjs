@@ -125,11 +125,38 @@ test('origin, cancellation and explicit tab choice survive app discovery and lau
   assert.match(route, /Apps\(\*provider\)\.contains\(id\)[\s\S]+params\.override_url = url_;[\s\S]+LaunchAppWithCustomParams/)
 })
 
+test('a first app reuses the verified profile and registry before binding a real app window', () => {
+  const begin = source.slice(source.indexOf('bool ExecuteCommandSingleton::StartWidgetForProfile('))
+  assert.match(begin, /GetDesktopPinEntry\(name, profile\)[^]*IsWidgetId\(app_id\)[^]*StartInitialWidget\(profile\)/)
+  assert.match(route, /bool StartInitialWidget\(Profile\* profile\)[^]*ScopedKeepAlive>[^]*AddAppTerminatingCallback[^]*path_ = profile->GetPath\(\);[^]*Loaded\(profile\);/)
+  assert.match(route, /void EndStartup\(\)[^]*keep_alive_\.reset\(\);[^]*startup_\.reset\(\);/)
+  assert.match(route, /if \(!Current\(profile\)\)[^]*TryAcquire[^]*on_registry_ready\(\)\.Post/)
+  assert.match(route, /TYPE_APP[^]*GetHost\(\)[^]*GetAcceleratedWidget\(\)/)
+  assert.match(route, /WidgetStartupFinished\([^]*IsEmpty\(\)/)
+  assert.match(route, /void Launched\([^]*if \(!window \|\| !contents\)[^]*Unavailable\(\);[^]*FinishStartup\(window.get\(\)\);/)
+  assert.doesNotMatch(route, /GetLastUsedProfile|GetFallbackStartupProfile|OpenEmptyWindow/)
+})
+
+test('a system exit can cancel startup before any browser has become active', () => {
+  const exit = source.indexOf('CommandType::kAppExit')
+  assert(exit > 0 && exit < source.indexOf('auto* window = GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser()'))
+  assert.equal(source.split('chrome::AttemptUserExit();').length,2)
+  assert.match(source.slice(exit), /BrowserExitMonitorOhos::GetInstance\(\)\.Reset\(\);\s*chrome::AttemptUserExit\(\);\s*result->ret_code = 0;\s*break;/)
+})
+
+test('a refusal before acquiring a keep-alive cannot strand an unused window', () => {
+  const refuse = source.slice(source.indexOf('void ExecuteCommandSingleton::RejectWidgetStartup()'))
+  assert.match(refuse,/WidgetUnavailable\(\);\s*[\w.]+WidgetStartupFinished\(0, true\);/)
+  assert.match(source, /!registry \|\| registry->IsShuttingDown\(\)\) \{\s*ExecuteCommandSingleton::RejectWidgetStartup\(\);\s*return false;/)
+  assert.match(source, /!DesktopLaunchRequest::IsWidgetId\(app_id\)\) \{\s*RejectWidgetStartup\(\);\s*return false;/)
+})
+
 test('only an exact app command can select a tile before other window routes', () => {
   const entry = source.slice(source.indexOf('// A card is independent'),
     source.indexOf('auto* window = GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser()'))
   assert.match(entry, /kNewWindow &&\s*param.user_data.starts_with\("widget:"\)/)
-  assert.match(entry, /param.is_webapp && param.url.size\(\) == 32 &&[\s\S]+find_first_not_of\("abcdefghijklmnop"\)/)
+  assert.match(entry, /param.is_webapp && DesktopLaunchRequest::IsWidgetId\(param.url\)/)
+  assert.match(route, /bool IsWidgetId[^]*id.size\(\) == 32 &&\s*id.find_first_not_of\("abcdefghijklmnop"\) == std::string::npos;/)
   assert.match(entry, /StartWidget\(param.user_data.substr\(sizeof\("widget:"\) - 1\)\);[\s\S]*break;/)
   assert.doesNotMatch(entry, /CommandLine|Navigate|GetLastActive|GURL/)
 })

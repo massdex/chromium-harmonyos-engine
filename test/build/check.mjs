@@ -136,9 +136,9 @@ assert.deepEqual(check.trim().split('\n'),[
   '40890e2bf6d1b0ccf29b0c555c7236df6d0ce82559ca19e62e7ec224768aecd1 content/browser/BUILD.gn',
   'ec2c4e46cb63f8a775679ce2c0d25e64367855356f3bfbd64ed4d78931e3d68f chrome/browser/media/ohos/cdm/media_drm_storage_factory.cc',
   'a51ae4ee0226a25675622d40db7c7b93d1261f72872d25d47d8c091f9ca5298c chrome/browser/ui/views/toolbar/history_bookmarks_bubble_view.cc',
-  'b35ca2ff978014864f531c91f3cae256acc4296d646b4c71c0361e18cadf86d6 chrome/browser/ui/ohos/execute_command_singleton.h',
+  'd4659e82beeaff41ac52f54bbf3092f69b7ca8cf79bffc8306fadd5451d0b88d chrome/browser/ui/ohos/execute_command_singleton.h',
   '5568e0df7cb800182f26fef80b16ecadec3940935ea4fd9d9d282a0f420bc070 chrome/browser/ui/views/frame/browser_native_widget_aura_ohos.cc',
-  '95ad6528c4771a02c1be3baf558424448f5cf35f1e985769da5c428c81382622 chrome/browser/ui/ohos/execute_command_singleton.cc',
+  'df699caf9b1a583e5764eb52f922d0efa8a7116c1866a379bece2baca448ad44 chrome/browser/ui/ohos/execute_command_singleton.cc',
   'c6cfa6f24b4aa9507ffcd2f1d678ae9c9ce71f66b2f9e16acffa14a75643bc29 chrome/browser/ui/views/frame/browser_frame_view_ohos.cc',
   '7733b61eb7a99e5c01386347190fd8af03f95b443540f5b7cd70afc6db8b46b5 chrome/browser/ui/views/web_apps/frame_toolbar/web_app_toolbar_button_container.cc',
   '5f4967bd8ba6f5610cb6f6948554f4b6048f733fd74d40ee7710f46306c46770 chrome/browser/ui/views/frame/browser_view.cc',
@@ -146,9 +146,9 @@ assert.deepEqual(check.trim().split('\n'),[
   '42e123514ff2ea75ac4b1ec3199ffd4fd6c4e8c15d703d4585f7dab839955e16 chrome/browser/ui/webui/settings/settings_manage_profile_handler.cc',
   '5d28e76920ddd78f80639475a9d2a255d2bdd3813069207531d3cf8d6e059a39 chrome/browser/resources/settings/people_page/manage_profile.ts',
   'b0a2d9d37dac2147dac4acc15bc33d446d6f51e59fe6d1e6125d07110fee9545 chrome/browser/resources/settings/people_page/manage_profile.html.ts',
-  '85a5e6c3d1f9ff3c1c5e329326de3784186e3311714d90bc34caeaf2153343f5 chrome/browser/chrome_browser_main.cc',
+  '782e7b8386831bd05ed80f85f76edab385f0e0975454f476e8ef9fbda2e80e68 chrome/browser/chrome_browser_main.cc',
   'ed73103cd724b779e6b246d28c74bc7bb623bf77d18d6c6e132b0681aade60ab chrome/browser/ui/views/webauthn/authenticator_qr_centered_view.cc',
-  'b41756d3f7fca07892cf833c88d871d8847ff237052ec6b0c3803c04d9aa5aca chrome/browser/BUILD.gn',
+  '056aff90abcbcc2a5fa4fcaf6dedbff7064f28e57a9949793f4b935d716e3c0d chrome/browser/BUILD.gn',
   'b3751695869042139915b500b18e5dafc3e4d09079709f0caf87be4b5783c643 chrome/browser/enterprise/connectors/device_trust/device_trust_connector_service_factory.cc',
   '143ae503461f8313357425bcbb7bf685c145bb8205435c43f92b4bdb4394b429 chrome/chrome_paks.gni',
   'ad33bb6dd76b9f1b9b6b561b2f340b95054ceecd527fea94a606dff707531663 chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc',
@@ -187,8 +187,8 @@ assert.deepEqual(check.trim().split('\n'),[
   '781cfb76e9f2abb69cdd985ffff772f1ca0b9265a50144cf62ad63e738b6eadb chrome/browser/ui/web_applications/web_app_dialogs.h',
   'a205298d5a3605291c9119bbc8a65f814d570dd122dd40a97b47ba1bff0360fd chrome/browser/ui/views/web_apps/web_app_uninstall_dialog_view.h',
   '5a20c32492ba20d728e3c4de30a64d47344bb71048fc8194fdc9d6bc57a1ded0 chrome/browser/ui/views/web_apps/web_app_uninstall_dialog_view.cc',
-  'c9f1b6a8c09a6574b587bbf56f8cb3ba6ecceb40a4ac3951d32c8512aaae5ca2 ohos/adapter/web_app/web_app_adapter.h',
-  '2f0689d8879a4ef04dea02fb0edc3fbb129c42e7b13998c98eff5e206ddbca8d ohos/adapter/web_app/web_app_adapter.cc',
+  'ac301b5e83040692a0160d2cff194aca737ff543a1e554e9db35bcde14dff5cd ohos/adapter/web_app/web_app_adapter.h',
+  'dedd2139da8a8b3e37580d524602f5bdf7d1c6520023617bea681bab3a372031 ohos/adapter/web_app/web_app_adapter.cc',
   '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',
   'c374669f3eaa7db8d0732c01f17c55dc35d5e7b1f10d7f1c9991c8e52f50e112 chrome/browser/ui/webui/settings/appearance_handler.h',
   '16709f36f31de1cf0e57ed41bda97f38af2788eb9093e49be211a9456619fc7d chrome/browser/ui/webui/settings/appearance_handler.cc',
@@ -229,3 +229,14 @@ assert.deepEqual(check.trim().split('\n'),[
   '3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06 chrome/browser/resources/app_home/shortcut_dialog.css',
   'cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6 chrome/browser/resources/app_settings/shortcut_appearance.ts'
 ])
+
+// The workflow may reuse this selection group only while its exact paths and
+// outputs still belong to the checked renderer implementation.
+const edits = check.trim().split('\n')
+const selection = edits.filter(row => / (?:chrome\/browser\/renderer_preferences_util\.cc|third_party\/blink\/.*(?:renderer_preferences|layout_theme\.cc|layout_theme_ohos\.h|web_view_impl))/.test(row))
+const stamp = workflow.match(/sed -n '(\d+),(\d+)p' edits\.sha256 > selection-edits\.sha256\s+stamp_verified_edits selection-edits\.sha256 (\d+) ([a-f0-9]{64})/)
+assert(stamp, 'Missing verified selection group')
+assert.equal(selection.length, 8)
+assert.deepEqual(edits.slice(+stamp[1]-1, +stamp[2]), selection)
+assert.equal(Number(stamp[3]), 1798785529)
+assert.equal(stamp[4],createHash('sha256').update(selection.join('\n')+'\n').digest('hex'))
