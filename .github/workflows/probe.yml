@@ -460,7 +460,7 @@ jobs:
           echo "7b242ef33556ffa0cec01447810bce5034c5bcdea6f979554030cdd0bea87ea3  changes/themes/selection.mjs" | sha256sum -c -
           echo "cdae9a6d5a64b10fc6f3557a28df4e5d6585f2bdecd1ed3ce645ee3362413310  changes/themes/fields.mjs" | sha256sum -c -
           echo "c722552a57758271a52a9e1cb36abe81cb9033a85d11949745ecf5e7c6f4e647  changes/themes/palettes.mjs" | sha256sum -c -
-          echo "5e0c01c3f500e31f55e1481f9bb8a0ada609d1a2fc84d703054c3553a48ccd9f  changes/themes/picker.mjs" | sha256sum -c -
+          echo "fb83490dbbd9f2033a7e31b62f47edfb18ff91dfb7d99db319c467df07a7a534  changes/themes/picker.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # A whole group may reuse its first commit time only if every
           # edited path and byte still matches. Leave all other inputs fresh.

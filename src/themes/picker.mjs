@@ -134,10 +134,12 @@ export function patchColorPicker(stage) {
   patchGrid(stage)
   patchDialog(stage)
   const base = 'const ThemeColorPickerElementBase ='
+  const grid = "import '//resources/cr_elements/cr_grid/cr_grid.js';"
   const custom = '  protected onCustomColorClick_() {'
   const compute = '  private computeSelectedColor_(): SelectedColor {'
   const update = "        changedPrivateProperties.has('colors_')) {"
   stage(picker + 'ts', '9f7a901e269009c28688559a634605ba2b02a69ec30a691d8e1934db1b7c2dec', [
+    [grid, grid + "\nimport '//resources/cr_elements/cr_icon_button/cr_icon_button.js';"],
     [base, `interface SavedColor {
   name: string;
   remove: string;

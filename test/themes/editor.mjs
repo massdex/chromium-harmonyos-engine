@@ -173,6 +173,21 @@ function editor(element) {
   }
 }
 
+test('each new cr-element dependency is imported by its WebUI class', () => {
+  const tags = ['cr-button', 'cr-toggle', 'cr-icon-button', 'cr-grid', 'cr-slider']
+  for (const [path, html] of pending) {
+    if (!path.endsWith('.html.ts')) continue
+    const definition = pending.get(path.replace('.html.ts', '.ts'))
+    for (const tag of tags) {
+      if (!html.includes('<' + tag)) continue
+      const file = tag.replaceAll('-', '_')
+      const module = '/cr_elements/' + file + '/' + file + '.js'
+      assert.ok(definition.split('\n').some(line => line.startsWith("import '") &&
+          line.endsWith(module + "';")), path + ' requires ' + tag)
+    }
+  }
+})
+
 test('the existing hue dialog owns precise fields and the native grid owns saved colours', () => {
   const base = 'ui/webui/resources/cr_components/theme_color_picker/'
   const dialog = pending.get(base + 'theme_hue_slider_dialog.html.ts')

@@ -223,7 +223,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '19a47e5bc83a840b8751addb319f021899a4c8a8ce44506d6239eaeb2c1a6084 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.css',
   '3dd2bb1c4855669ee025d589517c89fc1f2fc3524d82852e13296ca6d72ba8a0 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.html.ts',
   '8a6ff4686cdce6cf45bb247d523349d5ee65ea606affd2e9213272c997f77112 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.ts',
-  'b91fe0a81885b4d7ede2fc56f4f6ab5e32d7313344a53e5dbcf32fc3d50d311a ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts',
+  'fa2f7f5026c378629ccd28b67e4da19b5664137a801d4c18cc378f7a226624dd ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts',
   '485d583b1581df1b9b70d50fa3c2e17f1bf7a0401298f6e8df8547b6b649086b chrome/browser/resources/side_panel/customize_chrome/appearance.ts',
   'd2ce185e41c31811ba0620a21783ee2a89db8c754a0a5f8e1ff8c171cb769164 chrome/browser/resources/side_panel/customize_chrome/appearance.html.ts',
   '8caecf9ab4a7730aab7708988c3dac4ec9b82760d9fe37592b616efb6be9be4a chrome/browser/resources/side_panel/customize_chrome/appearance.css',
