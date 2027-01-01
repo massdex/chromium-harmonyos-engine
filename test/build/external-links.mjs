@@ -131,8 +131,13 @@ test('a first app reuses the verified profile and registry before binding a real
   assert.match(route, /bool StartInitialWidget\(Profile\* profile\)[^]*ScopedKeepAlive>[^]*AddAppTerminatingCallback[^]*path_ = profile->GetPath\(\);[^]*Loaded\(profile\);/)
   assert.match(route, /void EndStartup\(\)[^]*keep_alive_\.reset\(\);[^]*startup_\.reset\(\);/)
   assert.match(route, /if \(!Current\(profile\)\)[^]*TryAcquire[^]*on_registry_ready\(\)\.Post/)
-  assert.match(route, /TYPE_APP[^]*GetHost\(\)[^]*GetAcceleratedWidget\(\)/)
-  assert.match(route, /WidgetStartupFinished\([^]*IsEmpty\(\)/)
+  const finish = route.slice(route.indexOf('void FinishStartup('),
+    route.indexOf('void Unavailable()')).replace(/\s+/g, ' ')
+  assert(finish.includes('if (browser && browser->GetProfile() == profile_.get() && ' +
+    'browser->GetType() == BrowserWindowInterface::TYPE_APP) {'))
+  assert(finish.includes('if (app && app->app_id() == widget_app_ && native && native->GetHost()) { ' +
+    'widget = native->GetHost()->GetAcceleratedWidget();'))
+  assert.match(finish, /WidgetStartupFinished\( widget, !browser && windows && windows->IsEmpty\(\)\); EndStartup\(\);/)
   assert.match(route, /void Launched\([^]*if \(!window \|\| !contents\)[^]*Unavailable\(\);[^]*FinishStartup\(window.get\(\)\);/)
   assert.doesNotMatch(route, /GetLastUsedProfile|GetFallbackStartupProfile|OpenEmptyWindow/)
 })
@@ -167,7 +172,10 @@ test('missing tile, saved profile or provider cannot degrade to another profile,
   assert.match(route, /void CheckedWidget[\s\S]*!present[\s\S]*Unavailable\(\);\s*return;[\s\S]*Load\(\{path\}, 0\)/)
   assert.match(route, /if \(!provider\) \{\s*if \(!widget_app_.empty\(\)\) \{\s*Unavailable\(\);\s*return;/)
   assert.match(route, /Destinations\(\)[\s\S]+OpenWidget\(\*provider\);\s*return;\s*\}\s*auto apps = Apps/)
-  assert.match(route, /void Unavailable\(\)[\s\S]+WidgetUnavailable\(\);[\s\S]*?return;/)
+  const unavailable = route.slice(route.indexOf('void Unavailable()'),
+    route.indexOf('static void PostChoice(')).replace(/\s+/g, ' ')
+  assert(unavailable.includes('if (!widget_app_.empty()) { if (Manager()) { ' +
+    'ohos::adapter::WebAppAdapter::GetInstance().WidgetUnavailable(); FinishStartup(nullptr); } return; }'))
   const open = route.slice(route.indexOf('void OpenWidget('),route.indexOf('void Destinations()'))
   assert.match(open, /CanEditShortcut\(profile_\.get\(\), widget_app_\)[\s\S]+Unavailable\(\);\s*return;/)
   assert.match(open, /AppMatches[\s\S]*OpensInDedicatedWindow[\s\S]+kLaunchContainerWindow[\s\S]+kLaunchContainerTab/)
