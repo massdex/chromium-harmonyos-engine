@@ -157,6 +157,14 @@ test('window colours use class handlers, reactive state and a declarative templa
   const template = pending.get(panel + '.html.ts')
   const source = pending.get(panel + '.ts')
   assert.doesNotMatch(template, /@[-\w]+="\$\{[^}]*=>|^\s*(?:const|let|if)\b/m)
+  const controls = template.slice(template.indexOf('id="windowPalette"'),
+      template.indexOf('</details>'))
+  const listeners = [...controls.matchAll(/@(\w+)="\$\{this\.(\w+)\}"/g)]
+  assert(listeners.length > 0)
+  for (const [, event, name] of listeners) {
+    const suffix = event[0].toUpperCase() + event.slice(1) + '_'
+    assert(name.startsWith('on') && name.endsWith(suffix), name + ' must match @' + event)
+  }
   for (const property of ['paletteSaving_', 'paletteError_', 'paletteState_']) {
     assert(source.includes(property + ': {type:'))
     assert(source.includes('protected accessor ' + property + ':'))

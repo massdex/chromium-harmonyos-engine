@@ -116,7 +116,7 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
   protected onPaletteKeydown_(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      this.closePalette_();
+      this.onPaletteCloseClick_();
     }
   }
 
@@ -126,7 +126,7 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     this.requestUpdate();
   }
 
-  protected closePalette_() {
+  protected onPaletteCloseClick_() {
     this.discardPalette_();
     const details = this.shadowRoot.querySelector<HTMLDetailsElement>(
         '#windowPalette details');
@@ -231,7 +231,7 @@ const controls = `
             data-action="reset" @click="\${this.onPaletteClick_}">
           $i18n{windowPaletteReset}
         </cr-button>
-        <cr-button @click="\${this.closePalette_}">$i18n{close}</cr-button>
+        <cr-button @click="\${this.onPaletteCloseClick_}">$i18n{close}</cr-button>
       </div>
     </details>
     <label class="paletteFollow">
