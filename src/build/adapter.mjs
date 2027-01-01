@@ -33,6 +33,8 @@ export function patchAdapter(stage) {
                     const std::string& profile_dir,
                     std::function<void(bool)> reply);
 
+  void LinkUnavailable();
+
   void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
 
@@ -74,17 +76,27 @@ void RequestPinChange(const char* method,
 
 }  // namespace
 
-void WebAppAdapter::PinProfile(const std::string& profile,
-                              const std::string& label,
-                              std::function<void(bool)> reply) {
-  RequestPinChange("WebAppAdapter.PinProfile", profile, label, std::move(reply));
+void WebAppAdapter::PinProfile(
+    const std::string& profile,
+    const std::string& label,
+    std::function<void(bool)> reply) {
+  RequestPinChange("WebAppAdapter.PinProfile", profile, label,
+                   std::move(reply));
 }
 
-void WebAppAdapter::RemoveAppPin(const std::string& app_id,
-                                const std::string& profile_dir,
-                                std::function<void(bool)> reply) {
+void WebAppAdapter::RemoveAppPin(
+    const std::string& app_id,
+    const std::string& profile_dir,
+    std::function<void(bool)> reply) {
   RequestPinChange("WebAppAdapter.RemoveAppPin", app_id, profile_dir,
                    std::move(reply));
+}
+
+void WebAppAdapter::LinkUnavailable() {
+  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.LinkUnavailable");
+  if (func) {
+    func->InvokeAsync<void>();
+  }
 }
 
 void WebAppAdapter::LauncherIcon(

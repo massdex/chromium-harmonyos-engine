@@ -181,7 +181,8 @@ void ExecuteCommandSingleton::LoadPinnedProfile(const std::string& name) {
       FROM_HERE, {base::MayBlock()},
       base::BindOnce(&HasSavedProfile, saved->GetPath()),
       base::BindOnce([](std::string name, bool present) {
-        if (!present || !g_browser_process || g_browser_process->IsShuttingDown()) {
+        if (!present || !g_browser_process ||
+            g_browser_process->IsShuttingDown()) {
           return;
         }
         auto* saved = GetDesktopPinEntry(name, nullptr);
@@ -201,7 +202,7 @@ function windowCommand(stage) {
     ['class BrowserWindowInterface;', 'class BrowserWindowInterface;\nclass Profile;\nclass ProfileAttributesEntry;\nnamespace base { class FilePath; }'],
     [instance, instance + `
 
-  // Desktop pins and external URLs must both resolve to a saved regular profile.
+  // Pins and external URLs must resolve to a saved regular profile.
   static ProfileAttributesEntry* GetDesktopPinEntry(const std::string& name,
                                                     Profile* loaded);
   static bool HasSavedProfile(const base::FilePath& path);
@@ -232,10 +233,13 @@ function windowCommand(stage) {
 const initial = `  if (parsed_command_line.HasSwitch(kDesktopPin)) {
     const auto name = parsed_command_line.GetSwitchValueASCII(kDesktopPin);
     auto* manager = g_browser_process->profile_manager();
-    auto* entry = chrome::ExecuteCommandSingleton::GetDesktopPinEntry(name, nullptr);
-    if (entry && chrome::ExecuteCommandSingleton::HasSavedProfile(entry->GetPath())) {
+    auto* entry =
+        chrome::ExecuteCommandSingleton::GetDesktopPinEntry(name, nullptr);
+    if (entry &&
+        chrome::ExecuteCommandSingleton::HasSavedProfile(entry->GetPath())) {
       Profile* pinned = manager->GetProfile(entry->GetPath());
-      if (pinned && chrome::ExecuteCommandSingleton::GetDesktopPinEntry(name, pinned)) {
+      if (pinned &&
+          chrome::ExecuteCommandSingleton::GetDesktopPinEntry(name, pinned)) {
         return {pinned, StartupProfileMode::kBrowserWindow};
       }
     }
