@@ -4,13 +4,15 @@ import { createRequire } from 'node:module'
 const ts = createRequire(import.meta.url)('typescript')
 
 const group = process.argv[2] ?? 'shortcuts'
-if (!['widgets','launcher','shortcuts'].includes(group)) throw Error('Unexpected module')
+if (!['themes','widgets','launcher','shortcuts'].includes(group)) throw Error('Unexpected module')
 const launcher = group === 'launcher'
-const files = group === 'widgets' ? ['catalogue.mjs','launch.mjs'] : launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
+const files = group === 'themes' ? ['categories.mjs','library.mjs','preferences.mjs','editor.mjs','surfaces.mjs'] :
+    group === 'widgets' ? ['catalogue.mjs','launch.mjs'] : launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
     ['edit.mjs', 'appearance.mjs', 'grid.mjs', 'install.mjs', 'settings.mjs',
      'removal.mjs', 'title-controls.mjs',
      'shortcut_appearance.ts', 'shortcut_dialog.ts', 'shortcut_dialog.html.ts']
-console.log(group === 'widgets' ? '# Web app widgets\n' : launcher ? '# Browser icon\n' : '# Browser shortcut editor\n')
+console.log(group === 'themes' ? '# Profile themes and app windows\n' :
+    group === 'widgets' ? '# Web app widgets\n' : launcher ? '# Browser icon\n' : '# Browser shortcut editor\n')
 for (const name of files) {
   const path = 'src/' + group + '/' + name
   const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'),

@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { patchInstalledThemes } from '../themes/library.mjs'
+import { patchWindowPreferences } from '../themes/preferences.mjs'
+import { patchThemeEditor } from '../themes/editor.mjs'
+import { patchThemeSurfaces } from '../themes/surfaces.mjs'
 import { patchWidgetCatalogue } from '../widgets/catalogue.mjs'
 import { patchAdapter } from './adapter.mjs'
 import { patchDesktopWindows } from './window.mjs'
@@ -397,6 +401,13 @@ patchAdapter(stage)
 installLauncherSettings(stage, readFileSync(new URL('../launcher/choices.ts', import.meta.url), 'utf8'))
 patchTitleControls(stage)
 patchWidgetCatalogue(stage)
+patchInstalledThemes(stage)
+patchWindowPreferences(stage)
+patchThemeEditor(stage, readFileSync(new URL('../themes/editor.css', import.meta.url), 'utf8'))
+patchThemeSurfaces(stage)
+const paletteHeader = 'chrome/browser/themes/ohos_appearance.h'
+assert(!existsSync(paletteHeader), paletteHeader)
+pending.set(paletteHeader, readFileSync(new URL('../themes/ohos_appearance.h', import.meta.url), 'utf8'))
 const shared = 'shortcut_appearance.ts'
 for (const page of ['app_home', 'app_settings']) {
   const files = page === 'app_home' ? [

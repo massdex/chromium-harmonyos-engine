@@ -1,0 +1,254 @@
+// Node 24, SDK TypeScript on NODE_PATH, pinned port root as argv[2].
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {join} from 'node:path'
+import {test} from 'node:test'
+import {runInNewContext} from 'node:vm'
+import {prepare} from './stage.mjs'
+import {patchThemeEditor} from '../../src/themes/editor.mjs'
+
+const ts = createRequire(import.meta.url)('typescript')
+const read = path => readFileSync(join(process.argv[2], path), 'utf8')
+const panel = 'chrome/browser/resources/side_panel/customize_chrome/appearance'
+
+const styles = readFileSync('src/themes/editor.css', 'utf8')
+const pending = prepare(stage => patchThemeEditor(stage, styles))
+assert.deepEqual([...pending.keys()].sort(), ['.css', '.html.ts', '.ts'].map(ext => panel + ext))
+
+class Input {
+  constructor(value) { this.value = value }
+}
+class Details {
+  open = true
+  querySelector() { return null }
+}
+class Element {
+  details = new Details()
+  shadowRoot = {querySelector: () => this.details}
+  connectedCallback() {}
+  requestUpdate() {}
+  willUpdate() {}
+  i18n(key) { return key }
+}
+
+function load(source, modules = {}) {
+  const result = ts.transpileModule(source, {
+    compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS},
+    reportDiagnostics: true,
+  })
+  assert.deepEqual(result.diagnostics, [])
+  const exports = {}
+  runInNewContext(result.outputText, {
+    exports, require: name => modules[name] ?? {}, customElements: {define() {}},
+    HTMLInputElement: Input, HTMLDetailsElement: Details,
+  })
+  return exports
+}
+
+const utils = read('ui/webui/resources/js/color_utils.ts')
+assert.equal(createHash('sha256').update(utils).digest('hex'),
+    'c771f1cc500b5fe546f58e5c09061cba15b4ac50902d37ca401acbe1c6801dd2')
+const lit = {CrLitElement: Element, html: (parts, ...values) => ({parts, values})}
+const modules = {
+  '//resources/lit/v3_0/lit.rollup.js': lit,
+  'chrome://resources/lit/v3_0/lit.rollup.js': lit,
+  'chrome://resources/js/color_utils.js': load(utils),
+  'chrome://resources/js/load_time_data.js': {loadTimeData: {getBoolean: () => false}},
+  'chrome://resources/cr_elements/i18n_mixin_lit.js': {I18nMixinLit: base => base},
+}
+modules['./appearance.html.js'] = load(pending.get(panel + '.html.ts'), modules)
+
+// Collect live Lit bindings, including callbacks inside repeated row templates.
+function bindings(view, attribute) {
+  const found = []
+  function visit(node) {
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+    } else if (node?.parts) {
+      node.values.forEach((value, index) => {
+        if (node.parts[index].endsWith(attribute + '="')) found.push(value)
+        visit(value)
+      })
+    }
+  }
+  visit(view)
+  return found
+}
+
+const installed = {
+  appearanceKey: 'installed',
+  thirdPartyThemeInfo: {id: 'extension', name: 'Example'},
+  windowPaletteEditable: true, hasWindowPalette: false, followBrowserTheme: true,
+  windowPalette: {
+    frame: {value: 0xff010203}, toolbar: {value: 0xfffefdfc}, accent: {value: 0xff000000},
+  },
+}
+
+function fixture() {
+  const writes = []
+  const listeners = {}
+  const callbackRouter = {}
+  for (const name of ['setTheme', 'setThemeEditable', 'attachedTabStateUpdated',
+                      'ntpManagedByNameUpdated']) {
+    callbackRouter[name] = {addListener(fn) { listeners[name] = fn }}
+  }
+  const state = {reply: () => ({accepted: true}), refreshes: 0}
+  const handler = {
+    updateTheme() { state.refreshes++ },
+    updateAttachedTabState() {}, updateNtpManagedByName() {},
+    setWindowPalette(key, palette) {
+      writes.push([key, structuredClone(palette)])
+      return state.reply()
+    },
+    setFollowBrowserTheme(enabled) {
+      writes.push([enabled])
+      return state.reply()
+    },
+  }
+  const {AppearanceElement} = load(pending.get(panel + '.ts'), {
+    ...modules,
+    './customize_chrome.mojom-webui.js': {
+      NewTabPageType: {kFirstPartyWebUI: 0},
+      browserProxyFactory: {getInstance: () => ({callbackRouter, handler})},
+    },
+  })
+  const element = new AppearanceElement()
+  element.connectedCallback()
+  const send = changes => {
+    listeners.setTheme({...installed, ...changes})
+    element.willUpdate(new Map([['theme_', null]]))
+  }
+  send({})
+  return {element, send, state, writes, listeners}
+}
+
+function editor(element) {
+  const view = element.render()
+  const section = view.values.find(value => value?.parts?.[0].includes('id="windowPalette"'))
+  assert(section)
+  const [apply, reset, close, follow] = bindings(section, '@click')
+  return {
+    values: bindings(section, '.value'),
+    checked: bindings(section, '.checked')[0],
+    error: !bindings(section, '?hidden').at(-1),
+    disabled: bindings(section, '?disabled').slice(-3),
+    input: (index, value) => bindings(section, '@input')[index]({currentTarget: new Input(value)}),
+    apply, reset, close: () => close.call(element), follow: () => follow({preventDefault() {}}),
+  }
+}
+
+test('installed theme keeps presets and supports three independent precise colours', async () => {
+  const {element, send, writes} = fixture()
+  const view = element.render()
+  const swatches = view.parts.findIndex(part => part.includes('id="chromeColors"'))
+  assert.equal(view.values[swatches], false)
+  const ui = editor(element)
+  assert.deepEqual(ui.values.slice(0, 5), ['#010203', '#010203', '1', '2', '3'])
+  assert.deepEqual(ui.disabled, [true, true, false])
+  await ui.apply()
+  await ui.reset()
+  ui.input(0, '#002aff')
+  ui.input(6, 'ABCdEf')
+  ui.input(12, '255')
+  ui.input(13, '007')
+  ui.input(14, '8')
+  send({followBrowserTheme: false})
+  assert.deepEqual(editor(element).values, [
+    '#002aff', '#002aff', '0', '42', '255',
+    '#abcdef', 'ABCdEf', '171', '205', '239',
+    '#ff0708', '#ff0708', '255', '007', '8',
+  ])
+  assert.deepEqual(writes, [])
+  const saving = ui.apply()
+  assert.deepEqual(editor(element).disabled, [true, true, true])
+  await ui.apply()
+  await saving
+  assert.deepEqual(writes, [['installed', {
+    frame: {value: 0xff002aff}, toolbar: {value: 0xffabcdef}, accent: {value: 0xffff0708},
+  }]])
+  send({windowPalette: writes[0][1], hasWindowPalette: true})
+  assert.equal(editor(element).values[10], '#ff0708')
+  await editor(element).reset()
+  assert.deepEqual(writes[1], ['installed', null])
+  send({})
+  assert.equal(editor(element).values[10], '#000000')
+})
+
+test('invalid input blocks Apply, preserves preview and cancels without writes', async () => {
+  const {element, writes} = fixture()
+  const ui = editor(element)
+  ui.input(0, '#ffffff')
+  for (const bad of ['', '256', '-1', '1.5', '1e2', '0x1', ' 1']) {
+    ui.input(2, bad)
+    assert.equal(editor(element).values[0], '#ffffff')
+    assert.equal(editor(element).disabled[0], true)
+    await ui.apply()
+  }
+  ui.input(2, '0')
+  assert.equal(editor(element).values[0], '#00ffff')
+  for (const bad of ['#fff', '#ff00ff00', 'gg0000', '#12345', '']) {
+    ui.input(1, bad)
+    assert.equal(editor(element).disabled[0], true)
+    await ui.apply()
+  }
+  ui.close()
+  assert.equal(element.details.open, false)
+  assert.equal(editor(element).values[0], '#010203')
+  assert.deepEqual(writes, [])
+})
+
+test('web app preference is independent and follows authoritative updates', async () => {
+  const {element, send, state, writes, listeners} = fixture()
+  const ui = editor(element)
+  ui.input(1, '#123456')
+  listeners.setThemeEditable(true)
+  state.reply = () => Promise.reject(new Error('disconnected'))
+  await ui.follow()
+  assert.equal(editor(element).error, true)
+  assert.equal(editor(element).checked, true)
+  state.reply = () => ({accepted: true})
+  await ui.follow()
+  send({followBrowserTheme: false})
+  assert.equal(editor(element).error, false)
+  assert.equal(editor(element).checked, false)
+  assert.equal(editor(element).values[1], '#123456')
+  assert.deepEqual(writes, [[false], [false]])
+})
+
+test('theme switch during Apply rejects stale edits and revocation blocks writes', async () => {
+  const {element, send, state, writes} = fixture()
+  const ui = editor(element)
+  ui.input(11, 'aa0000')
+  let respond
+  state.reply = () => new Promise(resolve => { respond = resolve })
+  const saving = ui.apply()
+  send({appearanceKey: 'another', thirdPartyThemeInfo: null})
+  respond({accepted: false})
+  await saving
+  assert.equal(editor(element).error, true)
+  assert.equal(state.refreshes, 2)
+  assert.equal(editor(element).values[11], '#000000')
+  assert.equal(editor(element).disabled[0], true)
+  send({windowPaletteEditable: false})
+  assert.deepEqual(bindings(element.render(), '@input'), [])
+  ui.input(1, '#abcdef')
+  await ui.apply()
+  await ui.reset()
+  await ui.follow()
+  assert.equal(writes.length, 1)
+})
+
+test('a stale palette cannot obscure the refreshed colours of the same theme', async () => {
+  const {element, send, state, writes} = fixture()
+  const ui = editor(element)
+  ui.input(1, '#456789')
+  state.reply = () => ({accepted: false})
+  await ui.apply()
+  send({windowPalette: {...installed.windowPalette, frame: {value: 0xff3399ee}}})
+  assert.equal(editor(element).values[1], '#3399ee')
+  assert.equal(editor(element).error, true)
+  assert.equal(editor(element).disabled[0], true)
+  assert.equal(writes.length, 1)
+})

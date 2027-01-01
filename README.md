@@ -30,7 +30,7 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 52959231710 only when changes to compiler inputs occur after timestamp normalization. That build already separates web app shortcuts by profile. The new build must recompile the window routing, native adapter, PWA controls and settings. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 53062327817 only when changes to compiler inputs occur after timestamp normalization. That build already includes profile shortcut routing and the compact app toolbar. The next build recompiles the widget bridge, theme controls, window colours and their dependencies. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
 The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
 
@@ -83,6 +83,14 @@ node test/launcher/bridge.mjs "$ported_source"
 node test/shortcuts/index.mjs launcher | diff -u docs/launcher.md -
 ```
 
+## Profile colours and installed themes
+
+Under **Customize Chromium → Appearance → Change theme**, **Installed themes** lists eligible Web Store themes in the current regular profile. Select an installed theme to use it again. Switching to a preset keeps the theme available. Themes removed before the update need a fresh installation.
+
+Under **Custom colours**, pick a colour or type six hex digits or RGB values for the frame, toolbar with active tab, and accent. **Apply** saves the three colours just for this profile and underlying theme. **Reset colours** removes that override. The browser chooses contrasting labels and may adjust a focus outline to keep it visible. A website still controls the selection colour of its own content.
+
+**Use browser theme in web apps** starts on for ordinary standalone apps. Turn it off to use the site's title-bar colour. The window keeps the site's content background and security indicators. Private, managed, high-contrast, overlay and system windows retain their own rules. The local choices do not change other devices or the device-wide launcher icon.
+
 ## Web app shortcut editor
 
 Right-click a locally installed web app in `chrome://apps` and choose **Edit**, or choose **Edit** beside **Uninstall** in App settings. The single Chromium dialog lets you change the name, picture, background and size. Save updates the tile and the title of open app windows in this profile. Reset selects the site's defaults. The site, permissions, account, normal favicons and manifest are unchanged. Managed and isolated apps and extensions retain their standard menus.
@@ -99,6 +107,10 @@ Test with the pinned Chromium checkout after the stable port. Pass a tree contai
 node --experimental-vm-modules test/build/check.mjs "$ported_source"
 node test/build/profile.mjs "$ported_source"
 node test/build/external-links.mjs "$ported_source"
+for feature in library preferences editor surfaces; do
+  node "test/themes/$feature.mjs" "$ported_source"
+done
+node test/shortcuts/index.mjs themes | diff -u docs/themes.md -
 node test/widgets/catalogue.mjs "$ported_source"
 node test/shortcuts/index.mjs widgets | diff -u docs/widgets.md -
 node test/launcher/profile-pin.mjs "$ported_source"

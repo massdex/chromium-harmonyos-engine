@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-5a71863a2646c42d945efc6012856f93e864ec8f-{0}-52959231710-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-dd91a4e52cc83c560464ca545cbeb7ed1db47591-{0}-53062327817-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -425,19 +425,19 @@ jobs:
           # Restore stable input times only for the immutable, pinned build.
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
-          mkdir -p changes/build changes/shortcuts changes/launcher changes/widgets
-          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs widgets/catalogue.mjs widgets/launch.mjs; do
+          mkdir -p changes/build changes/shortcuts changes/launcher changes/widgets changes/themes
+          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs widgets/catalogue.mjs widgets/launch.mjs themes/library.mjs themes/preferences.mjs themes/editor.mjs themes/surfaces.mjs themes/ohos_appearance.h themes/categories.mjs themes/editor.css; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
-          echo "05c16f8879fee3eb3df47f59689091f0699f54990e1d9d440f5a30f0d3b6e4df  changes/build/harden.mjs" | sha256sum -c -
+          echo "f11c3835fbcba16a371846f467704a1ae2c4cd3ae626768c3431affb7261b9d2  changes/build/harden.mjs" | sha256sum -c -
           echo "cc8e3bdee00bcabf698ad03ec3334ba3b48e882186d585eefc279eb9acc4d84c  changes/build/adapter.mjs" | sha256sum -c -
           echo "d4884648e938995ff4a29e8f0f4698a02b5428f8d9fe17313bc62c471222233b  changes/build/window.mjs" | sha256sum -c -
           echo "a98ea7add17b5f7a79086fc2828ce801e12229d84d1d6a4377a5becad9004ae9  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "76dd10a3d9a9cf8c7940a86715e0ef08e54152d8aec828c44b3855228f1478ec  changes/launcher/choices.ts" | sha256sum -c -
           echo "38eda59c33b908ad010fafaae2dfe90cd57454701f7cbcf345c785dd2198a3b6  changes/shortcuts/edit.mjs" | sha256sum -c -
           echo "b25c40d305b2108533479e6d0a5d1d6dd64761b7a783a529fdd45db933170ee9  changes/shortcuts/grid.mjs" | sha256sum -c -
-          echo "09fb06e7700b8bc15ecfa40c70950cd6d470cf06660567b3f4fdf89ab4ebb14f  changes/shortcuts/appearance.mjs" | sha256sum -c -
+          echo "227afcae42f1aa5f8b814e43557c42c61af6e6fdef803efe72b10c728a3f54c9  changes/shortcuts/appearance.mjs" | sha256sum -c -
           echo "d2cf4357102f80ecc5dc99e56103e76e7de17312a5573f2e91786fa2d3c88088  changes/shortcuts/install.mjs" | sha256sum -c -
           echo "232037f845fd353effd631ad0a7ac94be7a39e94e15e4e558f595fce25bae1ee  changes/shortcuts/settings.mjs" | sha256sum -c -
           echo "cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6  changes/shortcuts/shortcut_appearance.ts" | sha256sum -c -
@@ -450,6 +450,13 @@ jobs:
           echo "830ec5e075ff02e44206ad456d4b82c09c19f230b6eb783299584714f16e68a2  changes/shortcuts/title-controls.mjs" | sha256sum -c -
           echo "d383dcc95503e33ae48c25f0ceb3199af06a63de95e74814a66b5d7a59329447  changes/widgets/catalogue.mjs" | sha256sum -c -
           echo "dce13d04c5fe618cc83ac7fcae3101b4a511b0d6b9ab64c4087b6e9335fc2bf5  changes/widgets/launch.mjs" | sha256sum -c -
+          echo "a2aea6678f7fb1af53be28e4824177da984b1b4471e8aa7ff838f30e05cd46bc  changes/themes/library.mjs" | sha256sum -c -
+          echo "cdac7555185030d9d8ed12f4c9b117ef1e575b897827eaebc1d5e8548448bc7b  changes/themes/preferences.mjs" | sha256sum -c -
+          echo "2c18a6ef2cd6efc0e564036586c6a4557d2ca129dcce36820ae4dd6f92dcfd62  changes/themes/editor.mjs" | sha256sum -c -
+          echo "71c0fc6899f80090420733cf8a200bc7fa151ca9afd74e433b70d205ca60a7b6  changes/themes/surfaces.mjs" | sha256sum -c -
+          echo "665fa6a9682e1de8840e954b28a7168813aefa269f0ec6e46c675d44873c1fa4  changes/themes/ohos_appearance.h" | sha256sum -c -
+          echo "5628a45fa947ea6e05751167e93d4b0b667712d6e471d7905ac846e7063ba469  changes/themes/categories.mjs" | sha256sum -c -
+          echo "c05eafff1d5c92aa551d4231f7a8e288806ba4c0c5465a420cff1c6f105b6c29  changes/themes/editor.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.

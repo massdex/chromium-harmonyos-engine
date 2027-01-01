@@ -20,7 +20,17 @@ const removal = new SourceTextModule(readFileSync('src/shortcuts/removal.mjs','u
 const catalogue = new SourceTextModule(readFileSync('src/widgets/catalogue.mjs','utf8'))
 const launch = new SourceTextModule(readFileSync('src/widgets/launch.mjs','utf8'))
 const title = new SourceTextModule(readFileSync('src/shortcuts/title-controls.mjs','utf8'))
+const categories = new SourceTextModule(readFileSync('src/themes/categories.mjs','utf8'))
+const theme_library = new SourceTextModule(readFileSync('src/themes/library.mjs','utf8'))
+const theme_preferences = new SourceTextModule(readFileSync('src/themes/preferences.mjs','utf8'))
+const theme_editor = new SourceTextModule(readFileSync('src/themes/editor.mjs','utf8'))
+const theme_surfaces = new SourceTextModule(readFileSync('src/themes/surfaces.mjs','utf8'))
 await mod.link(async specifier => {
+  if (specifier === './categories.mjs') return categories
+  if (specifier === '../themes/library.mjs') return theme_library
+  if (specifier === '../themes/preferences.mjs') return theme_preferences
+  if (specifier === '../themes/editor.mjs') return theme_editor
+  if (specifier === '../themes/surfaces.mjs') return theme_surfaces
   if (specifier === '../widgets/catalogue.mjs') return catalogue
   if (specifier === '../widgets/launch.mjs') return launch
   if (specifier === './window.mjs') return desktop
@@ -57,6 +67,11 @@ assert.deepEqual(Object.keys(removal.namespace), ['patchRemoval'])
 assert.deepEqual(Object.keys(catalogue.namespace), ['patchWidgetCatalogue'])
 assert.deepEqual(Object.getOwnPropertyNames(launch.namespace), ['widgetLaunch'])
 assert.deepEqual(Object.keys(title.namespace), ['patchTitleControls'])
+assert.deepEqual(Object.keys(categories.namespace), ['patchCategories'])
+assert.deepEqual(Object.keys(theme_library.namespace), ['patchInstalledThemes'])
+assert.deepEqual(Object.keys(theme_preferences.namespace), ['patchWindowPreferences'])
+assert.deepEqual(Object.keys(theme_editor.namespace), ['patchThemeEditor'])
+assert.deepEqual(Object.keys(theme_surfaces.namespace), ['patchThemeSurfaces'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
 const fallback = workflow.match(/format\('objects-[0-9a-f]{40}-\{0\}-(\d+)-\d+'/)
@@ -65,6 +80,9 @@ assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+
        'README must name the workflow fallback run')
 for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
                     'widgets/catalogue.mjs','widgets/launch.mjs',
+                    'themes/categories.mjs','themes/editor.css',
+                    'themes/library.mjs','themes/preferences.mjs','themes/editor.mjs',
+                    'themes/surfaces.mjs','themes/ohos_appearance.h',
                     'build/external-links.mjs','launcher/profile-pin.mjs',
                     'shortcuts/removal.mjs','shortcuts/title-controls.mjs',
                     'launcher/appearance.mjs',
@@ -157,10 +175,10 @@ assert.deepEqual(check.trim().split('\n'),[
   '0421837f6de169978e7aba94b24449affad29fe85648b48403347c16f9bba457 chrome/browser/web_applications/os_integration/shortcut_sub_manager.cc',
   '564d8c2e7fb33c6a06588dca117d72f274f83f17be1af8065611bcf4a33c5bee chrome/browser/resources/app_home/app_list.ts',
   '3becb01f9d0dc6418c9007058e5de8d58a6220a4fbd862b9e696e6ccb0ee28c7 chrome/browser/ui/web_applications/web_app_browser_controller.h',
-  '0606a168ed5b62f0b177c98e80e41becdf1cafab14143c2d38ed934c921a6714 chrome/browser/ui/web_applications/web_app_browser_controller.cc',
+  '46a8d15297fd79285bf738204e1f91329c138acfd2bb693c97d8949eccbf4f2f chrome/browser/ui/web_applications/web_app_browser_controller.cc',
   'e13ca042d4c32e9abc99cee4a9057346cf2bdf76e3afcb09acabc33a5f428c48 chrome/browser/ui/web_applications/web_app_menu_model.h',
   '930f69a2a7620e1966c1bded0cb3fd51b2cae1da7bc3e23847463350c6764382 chrome/browser/ui/web_applications/web_app_menu_model.cc',
-  '17ed5154a0db8b5346c594667519db09e8380b6a9e943e039e0b3c378901ec80 chrome/browser/ui/views/app_menu/action_app_menu_manager.cc',
+  'f85a1b07be88848807dcf4fdb05923573277e76dd4b982ac9cc3aa05bb259227 chrome/browser/ui/views/app_menu/action_app_menu_manager.cc',
   '24a114c0babbeb8500600279149b995dd4b8c6bb0202b8c59098124f0e4d8ddf chrome/browser/ui/web_applications/web_app_ui_manager_impl.h',
   'ba99834ee3610ba5b2f7066e193b7cbe2f545fd51c330a0a9b5e5f86cca33452 chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc',
   '781cfb76e9f2abb69cdd985ffff772f1ca0b9265a50144cf62ad63e738b6eadb chrome/browser/ui/web_applications/web_app_dialogs.h',
@@ -178,6 +196,22 @@ assert.deepEqual(check.trim().split('\n'),[
   '01c2dfdde36f3287798b9709b04a4766282906685f2e30124272ac28eccdc967 chrome/browser/extensions/api/settings_private/prefs_util.cc',
   '84353237c47364ca167a5269373a35474166971083a0455182a9e8e4e5add74b chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h',
   '52745c8c33d3c2118d3172f2fa759498e4cb920902abada938f610c34eeb85d0 chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.cc',
+  'ee48bb67edb14bfc89991b28da0aaf045bfae520bf0fa405a83697678333c40f chrome/browser/themes/theme_service.cc',
+  '91066cafb769b2c45437534f1141112a304aab54becf4f781e0f485b541c4df8 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome.mojom',
+  '2df068585c372aa293c30248b4d7aeccee5d46fcc759c0934af3b9b85579825e chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.h',
+  'b8b5055f7eeb4bea020079b6b61ab85c3d4095dd6901388773c9f3318d33f178 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.cc',
+  '86a42af91ae0dad3c5caedfc54a6aa0caf210f1be25361094018459235bd14eb chrome/browser/resources/side_panel/customize_chrome/categories.ts',
+  '2f4e09511b816813a32587ecee4b487b58abdfc554a74f18144fda0f968a5c54 chrome/browser/resources/side_panel/customize_chrome/categories.html.ts',
+  'c474c76d88a00c314960e98e13cab3654383db72ec60c7ae4844624ba67904a8 chrome/browser/resources/side_panel/customize_chrome/categories.css',
+  '752a0953d764d422e06afbc69d1edbe389fc04052c298c2ed7d771ff63e23f2e chrome/browser/themes/BUILD.gn',
+  '512e4cf94640f10225e0838625351c594093e123544b7512ca33cf7adb57f084 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_ui.cc',
+  '2bd4bb4f96a78f42a0494d22f568208f269d3e4ae3f5ff7f173a31eb0ab7f94c chrome/browser/resources/side_panel/customize_chrome/appearance.ts',
+  '4ed10fb0298ae817a8c64acde21b6ff76f02f2c329500b9a32eef8cae480ef48 chrome/browser/resources/side_panel/customize_chrome/appearance.html.ts',
+  '3b347ee80c8c40c794e07928d2f57e80c392d26b7002adae7433bf60f28fd21a chrome/browser/resources/side_panel/customize_chrome/appearance.css',
+  'b36ca2eafd8a1f0d1506f7e38964668197f372f350167436b2283dfa4820b4cc chrome/browser/ui/views/frame/browser_widget.cc',
+  '14da99017adf9127642cd7ba2f207a70d3b614d5e7418b28da3bede8468b0691 chrome/browser/ui/web_applications/app_browser_controller.h',
+  '6481b51536dea9c7cdbdf3c7a7e6617d8c21503d4f4ccbced57f32120e9e8bc4 chrome/browser/ui/web_applications/app_browser_controller.cc',
+  '665fa6a9682e1de8840e954b28a7168813aefa269f0ec6e46c675d44873c1fa4 chrome/browser/themes/ohos_appearance.h',
   'cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6 chrome/browser/resources/app_home/shortcut_appearance.ts',
   '988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e chrome/browser/resources/app_home/shortcut_dialog.ts',
   '8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069 chrome/browser/resources/app_home/shortcut_dialog.html.ts',

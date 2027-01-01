@@ -6,6 +6,7 @@
 
 ### Added
 
+- Reuse installed Web Store themes, customise frame, toolbar and accent colours and let standalone web apps follow their owning profile.
 - Publish ready profiles to the web app widget. Validate the saved profile and installed app again before opening a tile.
 
 - Route external links to a chosen regular profile and eligible web app. Support desktop shortcuts for profiles.

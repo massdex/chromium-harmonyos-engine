@@ -12,7 +12,8 @@ void WebAppBrowserController::OnLocalAppearance(unsigned version,
     return;
   }
   local_icon_.reset();
-  local_name_ = ParseLocalAppearance(result, has_tab_strip() ? nullptr : &local_icon_);
+  local_name_ = ParseLocalAppearance(
+      result, has_tab_strip() ? nullptr : &local_icon_);
   if (!has_tab_strip()) {
     if (auto* window = BrowserWindow::FromBrowser(browser())) {
       window->UpdateTitleBar();
@@ -78,7 +79,8 @@ function patchActionMenu(stage) {
     [anchor, anchor.replace('      });', row+'      });')],
     [`    builder.AddSection(DisplayType::kFooter, [](AppMenuBuilder& section) {
       section.AddAction(kActionUninstallWebApp);`,
-     `    builder.AddSection(DisplayType::kFooter, [app_controller](AppMenuBuilder& section) {
+     `    builder.AddSection(DisplayType::kFooter,
+                       [app_controller](AppMenuBuilder& section) {
       if (app_controller && !app_controller->local_name().empty()) {
         section.AddAction(kActionUninstallWebApp,
                           {.text_override = WebAppMenuModel::UninstallLabel(
