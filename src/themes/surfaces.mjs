@@ -1,10 +1,5 @@
 // HarmonyOS port on Linux or HarmonyOS, Node 22+ via harden.mjs. No shell tools.
-const browserColors = `// Chromium's dark endpoint can be lighter than black. Use both full
-// endpoints so arbitrary opaque RGB backgrounds have readable text.
-SkColor PaletteForeground(SkColor background) {
-  return color_utils::PickContrastingColor(SK_ColorBLACK, SK_ColorWHITE,
-                                          background);
-}
+const browserColors = `using ohos_appearance::PaletteForeground;
 
 void AddWindowColors(ui::ColorMixer& mixer,
                      const ohos_appearance::Palette& palette) {
@@ -195,6 +190,38 @@ void AppBrowserController::BrowserTitleBar::AddColorMixers(
 
 `
 
+// PrefsTabHelper also calls this function when the profile's theme changes.
+// Reset the active pair on each update, before applying any system settings.
+// Blink still decides how to paint a selection using the site's own CSS.
+function patchPageSelection(stage) {
+  const profile = '#include "chrome/browser/profiles/profile.h"'
+  const system = '#if defined(USE_AURA)\n#if BUILDFLAG(IS_CHROMEOS)'
+  const end = '#endif  // BUILDFLAG(IS_LINUX)\n#endif  // BUILDFLAG(USE_AURA)'
+  stage('chrome/browser/renderer_preferences_util.cc',
+    '51463788562089eeb00d1ffcc02b5ace4489a5f983d4c2292156ef2f71cffee0', [
+      [profile, profile + '\n#include "chrome/browser/themes/ohos_appearance.h"'],
+      [system, `#if defined(USE_AURA)
+  prefs->active_selection_bg_color = blink::kDefaultActiveSelectionBgColor;
+  prefs->active_selection_fg_color = blink::kDefaultActiveSelectionFgColor;
+#if BUILDFLAG(IS_CHROMEOS)`],
+      [end, `#endif  // BUILDFLAG(IS_LINUX)
+
+  const auto* native = ui::NativeTheme::GetInstanceForWeb();
+  if (prefs->use_custom_colors &&
+      native->forced_colors() == ui::ColorProviderKey::ForcedColors::kNone &&
+      native->preferred_contrast() ==
+          ui::NativeTheme::PreferredContrast::kNoPreference) {
+    if (auto palette = ohos_appearance::GetPalette(profile);
+        palette && palette->page_selection) {
+      prefs->active_selection_bg_color = palette->accent;
+      prefs->active_selection_fg_color =
+          ohos_appearance::PaletteForeground(palette->accent);
+    }
+  }
+#endif  // BUILDFLAG(USE_AURA)`]
+    ])
+}
+
 function patchBrowserWidget(stage) {
   const includes = '#include "chrome/browser/themes/custom_theme_supplier.h"'
   const parent = 'bool IsUsingLinuxSystemTheme(Profile* profile) {'
@@ -222,6 +249,7 @@ ${includes}
 
 /** Stage per-profile window colours and standalone app title bars on the pinned port. */
 export function patchThemeSurfaces(stage) {
+  patchPageSelection(stage)
   patchBrowserWidget(stage)
   const controller = 'chrome/browser/ui/web_applications/app_browser_controller.'
   const delegate = '  // BrowserThemeProviderDelegate:'

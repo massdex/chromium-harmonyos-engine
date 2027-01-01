@@ -6,6 +6,7 @@
 #include <string>
 
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/gfx/color_utils.h"
 
 class Profile;
 
@@ -16,9 +17,17 @@ struct Palette {
   SkColor frame;
   SkColor toolbar;
   SkColor accent;
+  bool page_selection = false;
 
   bool operator==(const Palette&) const = default;
 };
+
+// Chromium's dark endpoint can be lighter than black. Use both full
+// endpoints so arbitrary opaque RGB backgrounds have readable text.
+inline SkColor PaletteForeground(SkColor background) {
+  return color_utils::PickContrastingColor(SK_ColorBLACK, SK_ColorWHITE,
+                                          background);
+}
 
 // Exclude private, guest, enterprise-isolated and policy-controlled themes.
 bool Editable(Profile* profile);

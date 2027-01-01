@@ -1,6 +1,7 @@
 // Linux or HarmonyOS, Node 22+, clang++ (C++20), pinned port root as argv[2].
 // No shell, SDK libraries or device required.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {prepare, compile} from './stage.mjs'
 import {test} from 'node:test'
 import {patchThemeSurfaces} from '../../src/themes/surfaces.mjs'
@@ -20,7 +21,8 @@ test('browser palette layers exact colours over a stable profile theme', () => {
     assert(widget.includes('theme_->' + method + '(id'), method)
   }
   assert.match(widget, /theme_->AddColorMixers\(provider, key\);[^]*provider->AddMixer\(\);[^]*AddWindowColors\(mixer, palette_\);[^]*AddWindowAccent\(mixer, palette_.accent\);/)
-  assert.match(widget, /PickContrastingColor\(SK_ColorBLACK, SK_ColorWHITE,\s+background\)/)
+  assert(widget.includes('using ohos_appearance::PaletteForeground;'))
+  assert.match(readFileSync('src/themes/ohos_appearance.h', 'utf8'), /PickContrastingColor\(SK_ColorBLACK, SK_ColorWHITE,\s+background\)/)
   assert(widget.includes('mixer[kColorToolbar] = {palette.toolbar};'))
   assert(widget.includes('mixer[kColorToolbarText] = {PaletteForeground(palette.toolbar)};'))
   for (const state of ['Active', 'Inactive']) {
@@ -43,6 +45,66 @@ test('native highlights pair accent with contrasting text and visible focus', ()
   }
   assert.match(widget, /kColorSysStateFocusRing\] = ui::BlendForMinContrast\(\s+accent, kColorToolbar, kColorToolbarText,/)
   assert.doesNotMatch(widget, /mixer\[(?:ui::)?kColor(?:Alert|Web|Css|Native|PwaSecurity)/)
+})
+
+test('browser selection preferences restore defaults and honour accessibility', () => {
+  const prefs = files.get('chrome/browser/renderer_preferences_util.cc')
+  const body = prefs.split('#if defined(USE_AURA)\n  prefs->active_selection')[1]
+  const code = 'prefs->active_selection' + body.split('#endif  // BUILDFLAG(USE_AURA)')[0]
+  const program = `
+#include <optional>
+#define BUILDFLAG(flag) 0
+namespace blink {
+constexpr unsigned kDefaultActiveSelectionBgColor = 1;
+constexpr unsigned kDefaultActiveSelectionFgColor = 2;
+}
+namespace ui {
+struct ColorProviderKey { enum class ForcedColors { kNone, kSystem }; };
+struct NativeTheme {
+  enum class PreferredContrast { kNoPreference, kMore };
+  bool forced, contrast;
+  constexpr auto forced_colors() const {
+    using F = ColorProviderKey::ForcedColors;
+    return forced ? F::kSystem : F::kNone;
+  }
+  constexpr auto preferred_contrast() const {
+    return contrast ? PreferredContrast::kMore : PreferredContrast::kNoPreference;
+  }
+  static constexpr const NativeTheme* GetInstanceForWeb();
+};
+constexpr NativeTheme sample{FORCED, CONTRAST};
+constexpr const NativeTheme* NativeTheme::GetInstanceForWeb() { return &sample; }
+}
+struct Prefs {
+  unsigned active_selection_bg_color = 3, active_selection_fg_color = 4;
+  bool use_custom_colors = true;
+};
+namespace ohos_appearance {
+struct Palette { bool page_selection; unsigned accent; };
+constexpr auto GetPalette(std::optional<Palette> p) { return p; }
+constexpr unsigned PaletteForeground(unsigned c) { return 100 + c; }
+}
+constexpr void update(Prefs* prefs, std::optional<ohos_appearance::Palette> profile) {
+  ${code}
+}
+static_assert([] {
+  Prefs p;
+  update(&p, ohos_appearance::Palette{true, 7});
+  constexpr bool custom = !FORCED && !CONTRAST;
+  if (p.active_selection_bg_color != (custom ? 7 : 1) ||
+      p.active_selection_fg_color != (custom ? 107 : 2)) return false;
+  update(&p, std::nullopt);
+  if (p.active_selection_bg_color != 1 || p.active_selection_fg_color != 2) return false;
+  update(&p, ohos_appearance::Palette{false, 8});
+  if (p.active_selection_bg_color != 1) return false;
+  p.use_custom_colors = false;
+  update(&p, ohos_appearance::Palette{true, 9});
+  return p.active_selection_bg_color == 1 && p.active_selection_fg_color == 2;
+}());
+`
+  for (const [forced, contrast] of [[0,0],[1,0],[0,1]]) {
+    compile(program.replaceAll('FORCED', forced).replaceAll('CONTRAST', contrast))
+  }
 })
 
 test('app title bar follows after site mixing without recolouring content or alerts', () => {

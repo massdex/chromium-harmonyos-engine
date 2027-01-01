@@ -7,6 +7,8 @@ const labels = [
   ["Frame","Frame","窗口边框"],
   ["Toolbar","Toolbar and active tab","工具栏和当前标签页"],
   ["Accent","Accent","强调色"],
+  ["Selection","Use accent for selected text on pages","使用强调色突出显示网页选定文字"],
+  ["SelectionHint","Sites may detect this colour or use their own.","网站可能会检测此颜色，也可以使用自己的颜色。"],
   ["Apply","Apply","应用"],
   ["Reset","Reset colours","重置颜色"],
   ["Follow","Use browser theme in web apps","网页应用使用浏览器主题"],
@@ -84,7 +86,8 @@ std::optional<Palette> GetPalette(Profile* profile) {
   if (!frame || !toolbar || !accent) {
     return std::nullopt;
   }
-  return Palette{*frame, *toolbar, *accent};
+  return Palette{*frame, *toolbar, *accent,
+                 entry->FindBool("page_selection").value_or(false)};
 }
 
 bool SetPalette(Profile* profile,
@@ -105,6 +108,7 @@ bool SetPalette(Profile* profile,
     colors.Set("frame", static_cast<int>(SkColorSetA(palette->frame, 0)));
     colors.Set("toolbar", static_cast<int>(SkColorSetA(palette->toolbar, 0)));
     colors.Set("accent", static_cast<int>(SkColorSetA(palette->accent, 0)));
+    colors.Set("page_selection", palette->page_selection);
     saved->Set(key, std::move(colors));
   } else {
     saved->Remove(key);
@@ -133,7 +137,7 @@ const methods = `void CustomizeChromePageHandler::SetWindowPalette(
   std::optional<ohos_appearance::Palette> colors;
   if (palette) {
     colors = ohos_appearance::Palette{palette->frame, palette->toolbar,
-                                      palette->accent};
+                                      palette->accent, palette->page_selection};
   }
   const bool accepted =
       ohos_appearance::SetPalette(profile_, appearance_key, colors);
@@ -156,7 +160,8 @@ const paletteState = `  theme->appearance_key = ohos_appearance::ThemeKey(profil
   theme->window_palette = side_panel::mojom::WindowPalette::New(
       palette ? palette->frame : provider.GetColor(ui::kColorFrameActive),
       palette ? palette->toolbar : provider.GetColor(kColorToolbar),
-      palette ? palette->accent : provider.GetColor(ui::kColorAccent));
+      palette ? palette->accent : provider.GetColor(ui::kColorAccent),
+      palette && palette->page_selection);
 `
 const include = '#include "chrome/browser/themes/ohos_appearance.h"'
 const panel = 'chrome/browser/ui/webui/side_panel/customize_chrome/'
@@ -227,6 +232,7 @@ struct WindowPalette {
   skia.mojom.SkColor frame;
   skia.mojom.SkColor toolbar;
   skia.mojom.SkColor accent;
+  bool page_selection;
 };
 
 ${shape}

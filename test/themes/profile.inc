@@ -24,6 +24,13 @@ constexpr std::string NumberToString(unsigned v) {
 }
 struct DictValue {
   std::optional<int> frame, toolbar, accent;
+  std::optional<bool> selection;
+  constexpr void Set(std::string_view name, bool value) {
+    if (name == "page_selection") selection = value;
+  }
+  constexpr std::optional<bool> FindBool(std::string_view name) const {
+    return name == "page_selection" ? selection : std::nullopt;
+  }
   constexpr void Set(std::string_view name, int value) {
     if (name == "frame") frame = value;
     if (name == "toolbar") toolbar = value;

@@ -3,7 +3,7 @@ const panel = 'chrome/browser/resources/side_panel/customize_chrome/appearance'
 const colors = "import {hexColorToSkColor, rgbToSkColor, skColorToHexColor} from 'chrome://resources/js/color_utils.js';"
 
 const rows = String.raw`
-type PalettePart = keyof Theme['windowPalette'];
+type PalettePart = Exclude<keyof Theme['windowPalette'], 'pageSelection'>;
 type Channel = 'red'|'green'|'blue';
 const channels: Channel[] = ['red', 'green', 'blue'];
 
@@ -48,6 +48,7 @@ function editPaletteRow(
 `
 
 const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>> = {};
+  private pageSelectionDraft_: boolean|undefined;
   protected accessor paletteSaving_: boolean = false;
   protected accessor paletteError_: boolean = false;
   protected accessor paletteState_:
@@ -80,10 +81,14 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
         changed: row.swatch !== skColorToHexColor(original),
       };
     });
+    const pageSelection = this.pageSelectionDraft_ ??
+        theme.windowPalette.pageSelection;
     return {
       rows,
+      pageSelection,
       invalid: rows.some(item => item.invalid),
-      changed: rows.some(item => item.changed),
+      changed: rows.some(item => item.changed) ||
+          pageSelection !== theme.windowPalette.pageSelection,
     };
   }
 
@@ -107,6 +112,15 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     this.requestUpdate();
   }
 
+  protected onPageSelectionChange_(e: Event) {
+    if (this.theme_?.windowPaletteEditable && !this.paletteSaving_ &&
+        e.currentTarget instanceof HTMLInputElement) {
+      this.pageSelectionDraft_ = e.currentTarget.checked;
+      this.paletteError_ = false;
+      this.requestUpdate();
+    }
+  }
+
   protected onPaletteToggle_(e: Event) {
     if (e.currentTarget instanceof HTMLDetailsElement && !e.currentTarget.open) {
       this.discardPalette_();
@@ -122,6 +136,7 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
 
   private discardPalette_() {
     this.paletteDraft_ = {};
+    this.pageSelectionDraft_ = undefined;
     this.paletteError_ = false;
     this.requestUpdate();
   }
@@ -151,11 +166,12 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
 
     let palette: Theme['windowPalette']|null = null;
     if (action === 'apply') {
-      const {rows, invalid, changed} = this.computePaletteState_(theme);
+      const {rows, invalid, changed, pageSelection} =
+          this.computePaletteState_(theme);
       if (invalid || !changed) {
         return;
       }
-      palette = {...theme.windowPalette};
+      palette = {...theme.windowPalette, pageSelection};
       for (const {part, row} of rows) {
         palette[part] = hexColorToSkColor(row.swatch);
       }
@@ -170,7 +186,7 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
           await handler.setWindowPalette(theme.appearanceKey, palette);
       // A rejected palette may be stale even if the theme key hasn't changed.
       if (action !== 'follow') {
-        this.paletteDraft_ = {};
+        this.discardPalette_();
       }
       this.paletteError_ = !accepted;
     } catch {
@@ -220,6 +236,13 @@ const controls = `
         </fieldset>
       \`)}
       <div role="alert" ?hidden="\${!this.paletteState_.invalid}">$i18n{windowPaletteInvalid}</div>
+      <label class="paletteFollow">
+        <input type="checkbox" .checked="\${this.paletteState_.pageSelection}"
+            ?disabled="\${this.paletteSaving_}" aria-describedby="pageSelectionHint"
+            @change="\${this.onPageSelectionChange_}">
+        $i18n{windowPaletteSelection}
+      </label>
+      <div id="pageSelectionHint">$i18n{windowPaletteSelectionHint}</div>
       <div class="paletteActions">
         <cr-button class="action-button"
             ?disabled="\${this.paletteSaving_ || this.paletteState_.invalid ||

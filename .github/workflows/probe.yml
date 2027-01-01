@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-dd91a4e52cc83c560464ca545cbeb7ed1db47591-{0}-53062327817-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-8f0082c5a139449486e9750a27b044a590a4c4bb-{0}-53081134608-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -451,10 +451,10 @@ jobs:
           echo "d383dcc95503e33ae48c25f0ceb3199af06a63de95e74814a66b5d7a59329447  changes/widgets/catalogue.mjs" | sha256sum -c -
           echo "dce13d04c5fe618cc83ac7fcae3101b4a511b0d6b9ab64c4087b6e9335fc2bf5  changes/widgets/launch.mjs" | sha256sum -c -
           echo "a2aea6678f7fb1af53be28e4824177da984b1b4471e8aa7ff838f30e05cd46bc  changes/themes/library.mjs" | sha256sum -c -
-          echo "cdac7555185030d9d8ed12f4c9b117ef1e575b897827eaebc1d5e8548448bc7b  changes/themes/preferences.mjs" | sha256sum -c -
-          echo "85281dbca98551a4b33bef9fb0be66269aba13a4086b3c7e414fad79f2a2879e  changes/themes/editor.mjs" | sha256sum -c -
-          echo "71c0fc6899f80090420733cf8a200bc7fa151ca9afd74e433b70d205ca60a7b6  changes/themes/surfaces.mjs" | sha256sum -c -
-          echo "665fa6a9682e1de8840e954b28a7168813aefa269f0ec6e46c675d44873c1fa4  changes/themes/ohos_appearance.h" | sha256sum -c -
+          echo "e07cd4ebe1b5bb827c571b6f77510c3d61c3586484944a505f40857f9516ffca  changes/themes/preferences.mjs" | sha256sum -c -
+          echo "4fb0dfd931d5e2f4c97f7a1bbeddf6742a0f812382a8ce525c612d6c6cf0ef64  changes/themes/editor.mjs" | sha256sum -c -
+          echo "55aec1ec65ff7ef606df3951fa00303f3a3f6b417b16ea1fcdc93682e23f44cd  changes/themes/surfaces.mjs" | sha256sum -c -
+          echo "473330c714d92d4f684a03b51d0778413aec3767cca03b4fd04ded599f709ea1  changes/themes/ohos_appearance.h" | sha256sum -c -
           echo "bf6baa21a011a3845a4695bb17836225793c0212313b6b0922f22523119bd0c7  changes/themes/categories.mjs" | sha256sum -c -
           echo "c05eafff1d5c92aa551d4231f7a8e288806ba4c0c5465a420cff1c6f105b6c29  changes/themes/editor.css" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256

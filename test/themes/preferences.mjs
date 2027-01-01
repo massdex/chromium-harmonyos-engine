@@ -13,7 +13,7 @@ const panel = name => files.get('chrome/browser/ui/webui/side_panel/customize_ch
 const header = readFileSync('src/themes/ohos_appearance.h', 'utf8')
 const storage = service.match(/^namespace ohos_appearance \{[^]*?^}  \/\/ namespace ohos_appearance/m)?.[0] ?? ''
 const fixture = readFileSync('test/themes/profile.inc', 'utf8') +
-    header.slice(header.indexOf('namespace ohos_appearance {'), header.indexOf('// Exclude private')) +
+    header.slice(header.indexOf('namespace ohos_appearance {'), header.indexOf('};', header.indexOf('struct Palette')) + 2) +
     '}\n' + storage.replace(/^(std::optional<(?:SkColor|Palette)>|bool|std::string) /gm, 'constexpr $1 ') +
     '\nusing namespace ohos_appearance;\nconstexpr Palette choice{0xff000000, 0xfffefdfc, 0xff00824f};\n'
 
@@ -39,6 +39,28 @@ static_assert([] {
   return SetPalette(&p, id, {}) && !GetPalette(&p) && !FollowProfile(&p);
 }());
 `)
+})
+
+test('stored page-selection choice is local, opt-in and reset with the palette', () => {
+  compile(fixture + `
+static_assert([] {
+  Profile p, other;
+  auto key = ThemeKey(&p);
+  auto selected = choice;
+  selected.page_selection = true;
+  if (!SetPalette(&p, key, selected) || !GetPalette(&p)->page_selection ||
+      GetPalette(&other)) return false;
+  p.extension = false;
+  if (GetPalette(&p)) return false;
+  p.extension = true;
+  if (!GetPalette(&p)->page_selection) return false;
+  p.prefs.entry.selection.reset();
+  if (GetPalette(&p)->page_selection) return false;
+  return SetPalette(&p, key, std::nullopt) && !GetPalette(&p);
+}());`)
+  assert.match(panel('.mojom'), /bool page_selection;/)
+  assert.match(panel('_page_handler.cc'), /palette->accent, palette->page_selection/)
+  assert.match(panel('_page_handler.cc'), /palette && palette->page_selection/)
 })
 
 test('private, guest, managed, malformed and translucent changes are rejected', () => {

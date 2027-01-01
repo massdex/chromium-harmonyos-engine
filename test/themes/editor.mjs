@@ -82,6 +82,7 @@ const installed = {
   thirdPartyThemeInfo: {id: 'extension', name: 'Example'},
   windowPaletteEditable: true, hasWindowPalette: false, followBrowserTheme: true,
   windowPalette: {
+    pageSelection: false,
     frame: {value: 0xff010203}, toolbar: {value: 0xfffefdfc}, accent: {value: 0xff000000},
   },
 }
@@ -138,7 +139,13 @@ function editor(element) {
   assert.deepEqual(fields, Array(3).fill(['red', 'green', 'blue']).flat())
   return {
     values: bindings(section, '.value'),
-    checked: bindings(section, '.checked')[0],
+    checked: bindings(section, '.checked').at(-1),
+    selection: bindings(section, '.checked')[0],
+    select(checked) {
+      const input = new Input()
+      input.checked = checked
+      bindings(section, '@change')[0].call(element, {currentTarget: input})
+    },
     error: !bindings(section, '?hidden').at(-1),
     disabled: bindings(section, '?disabled').slice(-3),
     input(index, value) {
@@ -200,6 +207,7 @@ test('installed theme keeps presets and supports three independent precise colou
   await ui.apply()
   await saving
   assert.deepEqual(writes, [['installed', {
+    pageSelection: false,
     frame: {value: 0xff002aff}, toolbar: {value: 0xffabcdef}, accent: {value: 0xffff0708},
   }]])
   send({windowPalette: writes[0][1], hasWindowPalette: true})
@@ -208,6 +216,31 @@ test('installed theme keeps presets and supports three independent precise colou
   assert.deepEqual(writes[1], ['installed', null])
   send({})
   assert.equal(editor(element).values[10], '#000000')
+})
+
+test('page selection requires an explicit Apply and follows the active theme', async () => {
+  const {element, send, writes} = fixture()
+  const ui = editor(element)
+  assert.equal(ui.selection, false)
+  ui.select(true)
+  assert.equal(editor(element).selection, true)
+  ui.close()
+  assert.equal(editor(element).selection, false)
+  ui.select(true)
+  send({appearanceKey: 'other'})
+  assert.equal(editor(element).selection, false)
+  assert.deepEqual(writes, [])
+  send({})
+  ui.select(true)
+  await ui.apply()
+  assert.deepEqual(writes, [['installed', {...installed.windowPalette, pageSelection: true}]])
+  send({windowPalette: writes[0][1], hasWindowPalette: true})
+  assert.equal(editor(element).selection, true)
+  ui.select(false)
+  await ui.apply()
+  assert.equal(writes[1][1].pageSelection, false)
+  send({})
+  assert.equal(editor(element).selection, false)
 })
 
 test('invalid input blocks Apply, preserves preview and cancels without writes', async () => {
