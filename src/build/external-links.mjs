@@ -3,15 +3,18 @@ const command = 'chrome/browser/ui/ohos/execute_command_singleton.cc'
 const digest = 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c'
 
 const includes = `#include "base/functional/callback_helpers.h"
+#include "base/logging.h"
 #include "base/memory/ref_counted.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/web_applications/web_app_command_scheduler.h"
 #include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
 #include "components/services/app_service/public/cpp/app_launch_params.h"
+#include "ui/base/base_window.h"
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/models/dialog_model.h"
 #include "ui/base/models/simple_combobox_model.h"
@@ -28,9 +31,12 @@ constexpr char16_t kOpenLink[] = u"Open external link";
 constexpr char16_t kUnavailable[] = u"Link destination unavailable";
 constexpr char16_t kBrowserTab[] = u"Browser tab";
 constexpr char16_t kAppPrefix[] = u"Web app: ";
+constexpr char kNoManager[] = "External link profile manager unavailable";
+constexpr char kNoHost[] = "No browser window for external link dialog";
+constexpr char kPostFailed[] = "Could not queue external link choice";
 
-// Each command owns its URL and selection. Only the outstanding callback or
-// dialog holds the request. Dismissing the dialog drops that continuation.
+// The source is only a preferred dialog parent. The request owns the URL
+// and the selected profile independently of any browser window.
 class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
  public:
   ExternalLinkRequest(base::WeakPtr<BrowserWindowInterface> source, GURL url)
@@ -39,6 +45,7 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
   void Start() {
     auto* manager = Manager();
     if (!manager) {
+      LOG(ERROR) << kNoManager;
       return;
     }
     std::vector<base::FilePath> paths;
@@ -58,7 +65,8 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
       Load(paths, 0);
     } else {
       Choose(kChooseProfile, std::move(labels),
-             base::BindOnce(&ExternalLinkRequest::Load, this, std::move(paths)));
+             base::BindOnce(&ExternalLinkRequest::Load, this,
+                            std::move(paths)));
     }
   }
 
@@ -66,29 +74,61 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
   friend class base::RefCounted<ExternalLinkRequest>;
   using Items = std::vector<ui::SimpleComboboxModel::Item>;
   using Choice = base::OnceCallback<void(size_t)>;
+  using Pending = scoped_refptr<base::RefCountedData<Choice>>;
   ~ExternalLinkRequest() = default;
 
-  ProfileManager* Manager() const {
-    if (!source_ || source_->IsDeleteScheduled() || !g_browser_process ||
-        g_browser_process->IsShuttingDown() ||
+  static ProfileManager* Manager() {
+    if (!g_browser_process || g_browser_process->IsShuttingDown() ||
         browser_shutdown::HasShutdownStarted()) {
       return nullptr;
     }
     return g_browser_process->profile_manager();
   }
 
+  static gfx::NativeWindow DialogWindow(BrowserWindowInterface* browser) {
+    if (!browser || browser->IsDeleteScheduled() ||
+        browser->GetType() != BrowserWindowInterface::TYPE_NORMAL ||
+        !browser->GetProfile()->IsRegularProfile()) {
+      return nullptr;
+    }
+    auto* window = browser->GetWindow();
+    auto* native = window ? window->GetNativeWindow() : nullptr;
+    auto* widget =
+        native ? views::Widget::GetWidgetForNativeWindow(native) : nullptr;
+    return widget && !widget->IsClosed() ? native : nullptr;
+  }
+
+  gfx::NativeWindow DialogParent() const {
+    if (!Manager()) {
+      return nullptr;
+    }
+    auto* parent = DialogWindow(source_.get());
+    if (parent) {
+      return parent;
+    }
+    if (auto* browsers = GlobalBrowserCollection::GetInstance()) {
+      browsers->ForEach(
+          [&parent](BrowserWindowInterface* browser) {
+            parent = DialogWindow(browser);
+            return !parent;
+          },
+          BrowserCollection::Order::kActivation);
+    }
+    return parent;
+  }
+
   void Show(ui::DialogModel::Builder& builder) {
-    if (!Manager() || !source_->GetWindow()) {
-      return;
-    }
-    auto* parent = source_->GetWindow()->GetNativeWindow();
-    if (!parent) {
-      return;
-    }
     builder.AddParagraph(ui::DialogModelLabel(
         base::UTF8ToUTF16(url::Origin::Create(url_).Serialize())));
+    // The builder requires Build() even if shutdown left no parent.
+    auto model = builder.Build();
+    auto* parent = DialogParent();
+    if (!parent) {
+      LOG(ERROR) << kNoHost;
+      return;
+    }
     auto host = views::BubbleDialogModelHost::CreateModal(
-        builder.Build(), ui::mojom::ModalType::kWindow);
+        std::move(model), ui::mojom::ModalType::kWindow);
     views::DialogDelegate::CreateDialogWidget(std::move(host), nullptr, parent)
         ->Show();
   }
@@ -99,22 +139,45 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
     Show(builder);
   }
 
+  // Leave the closing modal's stack before continuing on the UI thread.
+  static void PostChoice(base::OnceClosure task) {
+    if (!content::GetUIThreadTaskRunner({})->PostTask(
+            FROM_HERE, std::move(task))) {
+      LOG(ERROR) << kPostFailed;
+    }
+  }
+
+  void OnDialogDestroyed(Pending pending, std::u16string label, Items items) {
+    // Only destruction without a user action leaves a pending choice. Keep
+    // the original labels paired with the same profile paths or app IDs.
+    if (pending->data) {
+      PostChoice(base::BindOnce(&ExternalLinkRequest::Choose, this,
+                                std::move(label), std::move(items),
+                                std::move(pending->data)));
+    }
+  }
+
   void Choose(std::u16string label, Items items, Choice choice) {
+    auto pending = base::MakeRefCounted<base::RefCountedData<Choice>>(
+        std::move(choice));
+    auto cancel = [](Pending state) { state->data.Reset(); };
     ui::DialogModel::Builder builder;
     builder.SetTitle(kOpenLink)
-        .AddCombobox(kExternalDestination, std::move(label),
-                     std::make_unique<ui::SimpleComboboxModel>(std::move(items)))
-        .AddCancelButton(base::DoNothing())
+        .AddCombobox(kExternalDestination, label,
+                     std::make_unique<ui::SimpleComboboxModel>(items))
+        .AddCancelButton(base::BindOnce(cancel, pending))
+        .SetCloseActionCallback(base::BindOnce(cancel, pending))
         .AddOkButton(base::BindOnce(
-            [](ui::DialogModel* model, Choice selected) {
+            [](ui::DialogModel* model, Pending state) {
               const auto index =
                   model->GetComboboxByUniqueId(kExternalDestination)
                       ->selected_index();
-              // Let the old modal close before presenting a second choice.
-              content::GetUIThreadTaskRunner({})->PostTask(
-                  FROM_HERE, base::BindOnce(std::move(selected), index));
+              PostChoice(base::BindOnce(std::move(state->data), index));
             },
-            base::Unretained(builder.model()), std::move(choice)))
+            base::Unretained(builder.model()), pending))
+        .SetDialogDestroyingCallback(base::BindOnce(
+            &ExternalLinkRequest::OnDialogDestroyed, this, pending,
+            std::move(label), std::move(items)))
         .OverrideDefaultButton(ui::mojom::DialogButton::kNone);
     Show(builder);
   }
@@ -223,7 +286,8 @@ const destinations = `
   void OpenTab() {
     // AUTO_TOPLEVEL is an explicit external navigation. LINK would allow
     // navigation capturing to override the user's browser-tab choice.
-    NavigateParams params(profile_.get(), url_, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
+    NavigateParams params(profile_.get(), url_,
+                          ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
     params.disposition = WindowOpenDisposition::kNewForegroundTab;
     params.window_action = NavigateParams::WindowAction::kShowWindow;
     Navigate(&params);
@@ -253,7 +317,8 @@ const destinations = `
         WindowOpenDisposition::kNewWindow, apps::LaunchSource::kFromOtherApp);
     params.override_url = url_;
     provider->scheduler().LaunchAppWithCustomParams(
-        std::move(params), base::BindOnce(&ExternalLinkRequest::Launched, this));
+        std::move(params),
+        base::BindOnce(&ExternalLinkRequest::Launched, this));
   }
 
   void Launched(base::WeakPtr<BrowserWindowInterface> window,
@@ -275,7 +340,8 @@ const destinations = `
 
 const admission = `          if (split != std::string::npos &&
               param.user_data.substr(split) == "/external") {
-            auto* source = FindWindowForWidget(param.user_data.substr(0, split));
+            auto* source =
+                FindWindowForWidget(param.user_data.substr(0, split));
             const GURL link(param.url);
             if (source && !param.is_webapp && link.is_valid() &&
                 link.SchemeIsHTTPOrHTTPS() && !link.has_username() &&

@@ -39,12 +39,60 @@ test('only the external tag admits a validated URL, independently of file and co
     source.indexOf('case CommandType::kNewWindow:'))
   assert.match(entry, /"\/external"[\s\S]+FindWindowForWidget[\s\S]+link\.is_valid\(\)/)
   assert.match(entry, /link\.SchemeIsHTTPOrHTTPS\(\) && !link\.has_username\(\) &&\s*!link\.has_password\(\)/)
+  assert(entry.replace(/\s+/g, ' ').includes(
+    'if (content::GetUIThreadTaskRunner({})->PostTask( FROM_HERE, ' +
+    'base::BindOnce(&ExternalLinkRequest::Start, std::move(request)))) { ' +
+    'result->ret_code = 0;'))
   assert.match(entry, /ExternalLinkRequest::Start[\s\S]+break;[\s\S]+!file[\s\S]+FilePathToFileURL/)
   assert.match(entry, /GetOriginalProfile\(\)/)
 })
 
 const route = source.slice(source.indexOf('class ExternalLinkRequest'),
   source.indexOf('void ProcessSingletonNotificationCallbackImpl('))
+
+test('a queued request can load and navigate without its source window', () => {
+  const start = route.slice(route.indexOf('void Start()'), route.indexOf(' private:'))
+  const manager = route.slice(route.indexOf('static ProfileManager* Manager()'),
+    route.indexOf('static gfx::NativeWindow DialogWindow'))
+  const dispatch = route.slice(route.indexOf('static bool Eligible('),
+    route.indexOf('const base::WeakPtr<BrowserWindowInterface> source_'))
+  assert.match(manager, /IsShuttingDown\(\).*HasShutdownStarted\(\)/s)
+  assert(manager.includes('return g_browser_process->profile_manager();'))
+  assert(start.replace(/\s+/g, ' ').includes(
+    'if (paths.size() == 1) { Load(paths, 0); } else { Choose(kChooseProfile'))
+  assert.match(dispatch, /if \(apps\.empty\(\)\) \{\s*OpenTab\(\);\s*return;/)
+  assert.doesNotMatch(start + manager + dispatch, /source_|DialogParent|DialogWindow|GetWindow\(|IsDeleteScheduled/)
+})
+
+test('a dialog prefers a live normal host and stops explicitly if none survives', () => {
+  const host = route.slice(route.indexOf('static gfx::NativeWindow DialogWindow'),
+    route.indexOf('void Unavailable()'))
+  assert.match(host, /!browser \|\| browser->IsDeleteScheduled\(\)/)
+  assert.match(host, /GetType\(\) != BrowserWindowInterface::TYPE_NORMAL/)
+  assert.match(host, /!browser->GetProfile\(\)->IsRegularProfile\(\)/)
+  assert.match(host, /GetNativeWindow\(\)[\s\S]+widget && !widget->IsClosed\(\)/)
+  assert.match(host, /DialogWindow\(source_\.get\(\)\).*GlobalBrowserCollection::GetInstance/s)
+  assert.match(host, /ForEach\(.*parent = DialogWindow\(browser\);\s*return !parent;.*Order::kActivation/s)
+  assert(host.replace(/\s+/g, ' ').includes(
+    'builder.Build(); auto* parent = DialogParent(); ' +
+    'if (!parent) { LOG(ERROR) << kNoHost; return; }'))
+  assert.doesNotMatch(host, /OpenTab|Navigate\(|Load\(|GetOriginalProfile|path_ =|profile_ =/)
+})
+
+test('only involuntary teardown can re-present the same unresolved choice', () => {
+  const choice = route.slice(route.indexOf('static void PostChoice'),
+    route.indexOf('static bool Eligible('))
+  assert.match(choice, /if \(!content::GetUIThreadTaskRunner\(\{\}\)->PostTask[\s\S]+LOG\(ERROR\) << kPostFailed;/)
+  assert(choice.replace(/\s+/g, ' ').includes(
+    'if (pending->data) { PostChoice(base::BindOnce(&ExternalLinkRequest::Choose, ' +
+    'this, std::move(label), std::move(items), std::move(pending->data)))'))
+  assert.match(choice, /auto cancel = .*state->data\.Reset\(\);/)
+  assert.match(choice, /AddCancelButton\(base::BindOnce\(cancel, pending\)\)/)
+  assert.match(choice, /SetCloseActionCallback\(base::BindOnce\(cancel, pending\)\)/)
+  assert.match(choice, /AddOkButton[\s\S]+PostChoice\(base::BindOnce\(std::move\(state->data\), index\)\)/)
+  assert.match(choice, /SetDialogDestroyingCallback[\s\S]+OnDialogDestroyed, this, pending/)
+  assert.doesNotMatch(choice, /::Start|::Load|::Open|OpenTab\(|Navigate\(/)
+})
 
 test('regular profiles come only from live storage and are checked again before use', () => {
   assert(route.includes('path.DirName() != manager->user_data_dir()'))
@@ -59,9 +107,9 @@ test('regular profiles come only from live storage and are checked again before 
 
 test('origin, cancellation and explicit tab choice survive app discovery and launch', () => {
   assert.match(route, /Origin::Create\(url_\)\.Serialize\(\)/)
-  assert.match(route, /AddCancelButton\(base::DoNothing\(\)\)/)
+  assert.match(route, /OverrideDefaultButton\(ui::mojom::DialogButton::kNone\)/)
   assert.match(route, /on_registry_ready\(\)\.Post[\s\S]+GetAllAppsControllingUrl\(url_\)/)
   assert.match(route, /apps\.empty\(\)[\s\S]+OpenTab\(\)[\s\S]+Choose\(kOpenWith/)
-  assert.match(route, /profile_\.get\(\), url_, ui::PAGE_TRANSITION_AUTO_TOPLEVEL/)
+  assert.match(route, /profile_\.get\(\), url_,\s*ui::PAGE_TRANSITION_AUTO_TOPLEVEL/)
   assert.match(route, /Apps\(\*provider\)\.contains\(id\)[\s\S]+params\.override_url = url_;[\s\S]+LaunchAppWithCustomParams/)
 })
