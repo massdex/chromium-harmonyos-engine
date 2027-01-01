@@ -108,13 +108,33 @@ assert(!picker.pending)
 assert(updates > 0)
 for (const response of [
   '{',
+  'null',
   ...['absent','mix_00000','mix_10002x','mix_20000','mix_ 1111'].map(
       current => JSON.stringify({current, ...metadata})),
   ...[
     {template:'https://example.invalid/bad.svg'},
     {template:'data:image/svg+xml;base64,' + btoa('<svg/>')},
+    {template:null},
+    {current:null},
+    {icons:null},
+    {icons:{...icons, length:icons.length}},
+    {icons:[]},
+    {icons:[...icons, null]},
     {icons:icons.slice(0, 2)},
+    {icons:[...icons, {...icons[0], name:'duplicate'}]},
+    {icons:[...icons, {...icons[0], code:'01111'}]},
+    ...['query','mix_01111',''].map(name => ({icons:[{...icons[0], name}, ...icons.slice(1)], current:'gold'})),
+    ...['', '   ', null].map(label => ({icons:[{...icons[0], label}, ...icons.slice(1)]})),
+    ...['0000','000000','0000x','20000','00003',0,null].map(code =>
+      ({icons:[...icons, {name:'extra', label:'Extra', code}]})),
+    // All codes are distinct and in range, but the second ring colour has no label.
+    {icons:[icons[0], {...icons[1], code:'01111'}, icons[2]]},
+    {colours:null},
+    {colours:{...colours, length:colours.length}},
     {colours:colours.slice(1)},
+    ...[null, [], ['FFFFFF','FFFFFF'], ['FFFFFF',111111],
+      Array.from({length:11}, (_, i) => String(100000 + i))].map(row =>
+      ({colours:[row, ...colours.slice(1)]})),
     {colours:[['FFFFFF','ZZZZZZ'], ...colours.slice(1)]},
   ].map(change => JSON.stringify({current:'blue', ...metadata, ...change})),
 ]) {
@@ -122,6 +142,7 @@ for (const response of [
   await invalid.refresh()
   assert(invalid.error)
   assert.equal(invalid.icons.length, 0)
+  assert.equal(invalid.parts.length, 0)
 }
 cancel = true
 picker.mix(1, 2)
@@ -152,4 +173,54 @@ assert.equal(calls.length,before+1)
 picker.disconnect(surface)
 surface.dispatchEvent(new Event('focus'))
 assert.equal(calls.length,before+1)
+
+// Every original combination must still round-trip under its canonical name.
+const names = new Set()
+const codes = colours.reduce((prefixes, row) =>
+  prefixes.flatMap(prefix => row.map((_, digit) => prefix + digit)), [''])
+for (const code of codes) {
+  for (const [part, digit] of [...code].entries()) picker.mix(part, Number(digit))
+  await picker.apply()
+  const name = icons.find(icon => icon.code === code)?.name ?? 'mix_' + code
+  assert.equal(picker.selected, name)
+  assert.equal(picker.draft, code)
+  assert(!picker.error)
+  names.add(picker.selected)
+}
+assert.equal(names.size, 162)
+
+// The ring can use every decimal digit and other parts can share colours.
+const ring = Array.from({length:10}, (_, i) => String(100000 + i))
+const presets = Array.from('abcdefghij', (name, i) => ({
+  name, label:name.toUpperCase(), code:i + '0' + (i % 2) + '00',
+}))
+let palette = {
+  icons:presets, template,
+  colours:[ring, ['AAAAAA'], ['BBBBBB','CCCCCC'], ['DDDDDD'], ['EEEEEE']],
+}
+let selected = 'j'
+const alternate = new exports.LauncherIcons(async name => {
+  if (name !== 'query') selected = name
+  return JSON.stringify({...palette, current:selected})
+}, () => {})
+await alternate.refresh()
+assert(!alternate.error)
+assert.equal(alternate.draft, '90100')
+assert.equal(alternate.parts[0].options[9].label, 'J #100009')
+assert.equal(alternate.parts[2].options[0].label, 'A / C / E / G / I #BBBBBB')
+alternate.mix(0, 10)
+assert.equal(alternate.draft, '90100')
+alternate.mix(2, 0)
+await alternate.apply()
+assert.equal(alternate.selected, 'mix_90000')
+alternate.mix(0, 0)
+await alternate.apply()
+assert.equal(alternate.selected, 'a')
+alternate.mix(0, 9)
+palette = {...palette, icons:presets.slice(0, 2),
+  colours:[ring.slice(0, 2), ...palette.colours.slice(1)]}
+await alternate.refresh()
+assert(!alternate.error)
+assert.equal(alternate.draft, '00000')
+assert.equal(alternate.preview, alternate.icons[0].src)
 console.log('Settings readback, validation, cancellation, click suppression and window focus lifecycle OK')
