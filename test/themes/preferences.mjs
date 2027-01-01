@@ -164,10 +164,11 @@ test('explicit Default, grey, Violet and hue replace earlier overrides on the de
   const picker = files.get('chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc')
   const select = 'ohos_appearance::ClearPresetOverride(profile_);'
   assert(picker)
+  const deviceOff = ';\n  theme_service_->UseDeviceTheme(false)'
   const handlers = [
-    [picker, 'ThemeColorPickerHandler::SetDefaultColor', 'SetUserColor(std::nullopt)'],
-    [picker, 'ThemeColorPickerHandler::SetGreyDefaultColor', 'SetIsGrayscale(true)'],
-    [picker, 'ThemeColorPickerHandler::SetSeedColor', 'SetUserColorAndBrowserColorVariant(seed_color, variant)'],
+    [picker, 'ThemeColorPickerHandler::SetDefaultColor', 'SetUserColor(std::nullopt)' + deviceOff],
+    [picker, 'ThemeColorPickerHandler::SetGreyDefaultColor', 'SetIsGrayscale(true)' + deviceOff],
+    [picker, 'ThemeColorPickerHandler::SetSeedColor', 'SetUserColorAndBrowserColorVariant(seed_color, variant)' + deviceOff],
     [panel('_page_handler.cc'), 'CustomizeChromePageHandler::SetDefaultColor', 'UseDefaultTheme()'],
     [files.get('chrome/browser/ui/webui/settings/appearance_handler.cc'),
      'AppearanceHandler::HandleUseTheme', 'UseTheme(system_theme)'],
@@ -175,7 +176,7 @@ test('explicit Default, grey, Violet and hue replace earlier overrides on the de
   for (const [source, method, call] of handlers) {
     assert(source, method)
     const body = source.split('void ' + method + '(')[1].split('\n}')[0]
-    assert(body.includes(call) && body.indexOf(select) > body.indexOf(call), method)
+    assert(body.includes(call + ';\n  ' + select), method)
   }
   assert.equal(panel('_page_handler.cc').split(select).length, 2,
       'background uploads must not delete the Default palette edit')

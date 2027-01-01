@@ -136,10 +136,7 @@ function patchSettingsReset(stage) {
   stage('chrome/browser/ui/webui/settings/appearance_handler.cc',
       'be61f629b2afd796f72c29ee54ce534f2cb9fb54844ce14a884b453c762c708b', [
     [header, include + '\n' + header],
-    [apply, apply + `
-  if (system_theme == ui::SystemTheme::kDefault) {
-  ${selectPreset}
-  }`],
+    [apply, apply + '\n' + selectPreset],
   ])
 }
 

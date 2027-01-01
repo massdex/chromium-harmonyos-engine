@@ -201,7 +201,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'dedd2139da8a8b3e37580d524602f5bdf7d1c6520023617bea681bab3a372031 ohos/adapter/web_app/web_app_adapter.cc',
   '9a3fb4b9e5fead388af851c34a0494fe3a521f9781af43897ed338198ed5d870 chrome/browser/ui/webui/settings/BUILD.gn',
   'c374669f3eaa7db8d0732c01f17c55dc35d5e7b1f10d7f1c9991c8e52f50e112 chrome/browser/ui/webui/settings/appearance_handler.h',
-  'b5583335df394893bf2187b26d538d05fef53c3a3f1377e50fdb9f32a1e85bdf chrome/browser/ui/webui/settings/appearance_handler.cc',
+  'c808698af0f8e987782508b8ce549ab29cd85985030a272607e0da36e323e0c0 chrome/browser/ui/webui/settings/appearance_handler.cc',
   'c9cd2307d5c41360d9ab2ff14fb74bec018a6a1847da87553dc737b835eb9f7a chrome/browser/resources/settings/appearance_page/appearance_browser_proxy.ts',
   '4a5950a5c8ce876819b528e1730280a7a872497c14ee0d0e8728fea69e2b3b25 chrome/browser/resources/settings/appearance_page/appearance_page.ts',
   '08cf233199c1d80c78fb3155f4f1f837d5f3f705d778d33a1536c2306b596cc7 chrome/browser/resources/settings/appearance_page/appearance_page.html.ts',
