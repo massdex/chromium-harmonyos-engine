@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Anchor external link choosers to their browser window. Restore site colours on eligible app windows when browser colours are off. Use the chosen selection accent on light and dark pages while preserving site selection rules and accessibility settings.
+
 ### Added
 
 - Reuse installed Web Store themes, customise frame, toolbar and accent colours and let standalone web apps follow their owning profile.

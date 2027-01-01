@@ -81,6 +81,15 @@ test('a dialog accepts regular browser and PWA hosts, reporting lost hosts to th
   assert.doesNotMatch(host, /OpenTab|Navigate\(|Load\(|GetOriginalProfile|path_ =|profile_ =/)
 })
 
+test('both external choices use a browser modal tied to the host window', () => {
+  assert(source.includes('#include "components/constrained_window/constrained_window_views.h"'))
+  assert.equal(source.split('constrained_window::ShowBrowserModal(std::move(model), parent);').length, 2)
+  assert.doesNotMatch(source, /BubbleDialogModelHost|CreateDialogWidget/)
+  assert.equal(route.split('Show(builder);').length, 3)
+  const build = readFileSync('src/build/harden.mjs', 'utf8')
+  assert(build.includes('"//components/constrained_window"'))
+})
+
 test('only involuntary teardown can re-present the same unresolved choice', () => {
   const choice = route.slice(route.indexOf('static void PostChoice'),
     route.indexOf('static bool Eligible('))

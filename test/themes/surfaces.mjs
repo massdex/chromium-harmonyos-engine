@@ -78,6 +78,7 @@ constexpr const NativeTheme* NativeTheme::GetInstanceForWeb() { return &sample; 
 struct Prefs {
   unsigned active_selection_bg_color = 3, active_selection_fg_color = 4;
   bool use_custom_colors = true;
+  bool use_profile_selection = false;
 };
 namespace ohos_appearance {
 struct Palette { bool page_selection; unsigned accent; };
@@ -91,20 +92,101 @@ static_assert([] {
   Prefs p;
   update(&p, ohos_appearance::Palette{true, 7});
   constexpr bool custom = !FORCED && !CONTRAST;
-  if (p.active_selection_bg_color != (custom ? 7 : 1) ||
+  if (p.use_profile_selection != custom || p.active_selection_bg_color != (custom ? 7 : 1) ||
       p.active_selection_fg_color != (custom ? 107 : 2)) return false;
   update(&p, std::nullopt);
-  if (p.active_selection_bg_color != 1 || p.active_selection_fg_color != 2) return false;
+  if (p.use_profile_selection || p.active_selection_bg_color != 1 || p.active_selection_fg_color != 2) return false;
   update(&p, ohos_appearance::Palette{false, 8});
-  if (p.active_selection_bg_color != 1) return false;
+  if (p.use_profile_selection || p.active_selection_bg_color != 1) return false;
   p.use_custom_colors = false;
   update(&p, ohos_appearance::Palette{true, 9});
-  return p.active_selection_bg_color == 1 && p.active_selection_fg_color == 2;
+  return !p.use_profile_selection && p.active_selection_bg_color == 1 && p.active_selection_fg_color == 2;
 }());
 `
   for (const [forced, contrast] of [[0,0],[1,0],[0,1]]) {
     compile(program.replaceAll('FORCED', forced).replaceAll('CONTRAST', contrast))
   }
+})
+
+test('the explicit opt-in crosses Mojo and resets before renderer colour changes', () => {
+  const blink = path => files.get('third_party/blink/' + path) ?? ''
+  const prefs = 'public/common/renderer_preferences/renderer_preferences'
+  assert(blink(prefs + '.h').includes('bool use_profile_selection{false};'))
+  assert(blink('public/mojom/renderer_preferences.mojom').includes('bool use_profile_selection = false;'))
+  assert(blink(prefs + '_mojom_traits.h').includes('return data.use_profile_selection;'))
+  assert.match(blink('common/renderer_preferences/renderer_preferences_mojom_traits.cc'),
+    /out->use_profile_selection = data.use_profile_selection\(\);/)
+  const view = blink('renderer/core/exported/web_view_impl.cc')
+  assert.match(view, /LayoutThemeOhos::SetProfileSelection\(\s*renderer_preferences_\.use_custom_colors &&\s*renderer_preferences_\.use_profile_selection\);\s*#endif\s*if \(renderer_preferences_\.use_custom_colors\)/)
+})
+
+test('light and dark selection use exact chosen ink and paper, including the native blue', () => {
+  const layout = 'third_party/blink/renderer/core/layout/layout_theme'
+  const ohos = readFileSync(process.argv[2] + '/' + layout + '_ohos.cc', 'utf8')
+  const shared = files.get(layout + '.cc')
+  assert(shared, 'selection must reach the platform painter')
+  const body = (source, method) => source.split(method + '(\n    mojom::blink::ColorScheme color_scheme) const {')[1].split('\n}')[0]
+  const pick = part => body(ohos, 'LayoutThemeOhos::PlatformActiveSelection' + part + 'Color')
+  const paint = part => body(shared, 'LayoutTheme::ActiveSelection' + part + 'Color')
+  compile(`
+#define IS_OHOS 1
+#define IS_MAC 0
+#define BUILDFLAG(flag) flag
+namespace mojom::blink { enum class ColorScheme { kDark, kLight }; }
+using Scheme = mojom::blink::ColorScheme;
+struct Color {
+  unsigned value;
+  static constexpr Color FromRGBA32(unsigned v) { return {v}; }
+  constexpr Color BlendWithWhite() const { return {value + 1}; }
+};
+struct LayoutThemeDefault {
+  Color active_selection_background_color_, active_selection_foreground_color_;
+  constexpr Color PlatformActiveSelectionForegroundColor(Scheme) const {
+    return active_selection_foreground_color_;
+  }
+};
+struct LayoutThemeOhos : LayoutThemeDefault {
+  bool custom;
+  static constexpr Color kDefaultActiveSelectionBackgroundColor{0xff1967d2};
+  constexpr bool UsesProfileSelection() const { return custom; }
+  constexpr Color PlatformActiveSelectionBackgroundColor(Scheme color_scheme) const {
+    ${pick('Background')}
+  }
+  constexpr Color PlatformActiveSelectionForegroundColor(Scheme color_scheme) const {
+    ${pick('Foreground')}
+  }
+  constexpr Color Paint(Scheme color_scheme) const {
+    ${paint('Background')}
+  }
+  constexpr Color Foreground(Scheme color_scheme) const {
+    ${paint('Foreground')}
+  }
+};
+constexpr bool check(Scheme scheme) {
+  bool dark = scheme == Scheme::kDark;
+  LayoutThemeOhos theme{{{0xffffb000}, {0xff000000}}, true};
+  if (theme.Paint(scheme).value != 0xffffb000 ||
+      theme.Foreground(scheme).value != 0xff000000) return false;
+  theme.active_selection_background_color_ = {0xff1967d2};
+  theme.active_selection_foreground_color_ = {0xffffffff};
+  if (theme.Paint(scheme).value != 0xff1967d2 ||
+      theme.Foreground(scheme).value != 0xffffffff) return false;
+  theme.custom = false;
+  return theme.Paint(scheme).value == (dark ? 0xff99c8ff : 0xff1967d2) + 1 &&
+         theme.Foreground(scheme).value ==
+           (dark ? 0xff3b3b3b : 0xffffffff);
+}
+static_assert(check(Scheme::kDark) && check(Scheme::kLight));
+`)
+})
+
+test('a site can supply colour on eligible standalone app windows', () => {
+  const web = files.get('chrome/browser/ui/web_applications/web_app_browser_controller.cc')
+  assert(web, 'OHOS must not suppress every web app theme')
+  const colour = web.split('WebAppBrowserController::GetThemeColor() const {')[1].split('\n}')[0]
+  assert.match(colour, /if \(!SupportsBrowserTitleBar\(\)\) \{\s*return std::nullopt;/)
+  assert.doesNotMatch(colour, /IsWebApp\(browser\(\)\)/)
+  assert.match(colour, /AppBrowserController::GetThemeColor\(\);[^]*GetAppDarkModeThemeColor[^]*GetAppThemeColor/)
 })
 
 test('app title bar follows after site mixing without recolouring content or alerts', () => {
@@ -122,6 +204,7 @@ test('app title bar follows after site mixing without recolouring content or ale
 
 // Exercise the actual generated decisions with constant inputs. The browser
 // and registrar stubs expose facts only. No copied selection predicates.
+const eligible = app.split('AppBrowserController::SupportsBrowserTitleBar() const {')[1]?.split('\n}')[0]
 const appGuard = app.split('AppBrowserController::GetBrowserTitleBar() {')[1]?.split('\n}')[0]
 const seed = 'key = theme_service->GetColorProviderKey(key, profile);'
 const windowGuard = key.split(seed)[1].split('// Re-apply Widget overrides')[0]
@@ -169,6 +252,9 @@ struct AppBrowserController : WebAppProvider {
   constexpr bool AppUsesTabbed() const { return tabbed; }
   constexpr bool IsIsolatedWebApp() const { return isolated; }
   constexpr bool IsInstalled() const { return installed; }
+  constexpr bool SupportsBrowserTitleBar() const {
+    ${eligible}
+  }
   constexpr Mixer* GetBrowserTitleBar() {
     ${appGuard}
   }

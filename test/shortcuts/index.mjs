@@ -6,7 +6,7 @@ const ts = createRequire(import.meta.url)('typescript')
 const group = process.argv[2] ?? 'shortcuts'
 if (!['themes','widgets','launcher','shortcuts'].includes(group)) throw Error('Unexpected module')
 const launcher = group === 'launcher'
-const files = group === 'themes' ? ['categories.mjs','library.mjs','preferences.mjs','editor.mjs','surfaces.mjs'] :
+const files = group === 'themes' ? ['categories.mjs','library.mjs','preferences.mjs','editor.mjs','selection.mjs','surfaces.mjs'] :
     group === 'widgets' ? ['catalogue.mjs','launch.mjs'] : launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
     ['edit.mjs', 'appearance.mjs', 'grid.mjs', 'install.mjs', 'settings.mjs',
      'removal.mjs', 'title-controls.mjs',

@@ -236,6 +236,8 @@ function moveBefore(block, anchor) {
 // The shared desktop entry verifies the file before calling the OHOS adapter.
 // App Home and App Settings already build for OHOS. Match the binder deps.
 stage('chrome/browser/BUILD.gn', 'ecca035c78c1eea7d24482419ad48026d558b6f97286763916d8f53c6ac2ffb6', [
+  ['      "//components/os_crypt/async/browser:posix_key_provider",', `      "//components/constrained_window",
+      "//components/os_crypt/async/browser:posix_key_provider",`],
   ['      "platform_util_ohos.cc",', '      "platform_util.cc",\n      "platform_util_ohos.cc",'],
   ...moveBefore(`        "//chrome/browser/ui/webui/app_home",
         "//chrome/browser/ui/webui/app_home:mojo_bindings",

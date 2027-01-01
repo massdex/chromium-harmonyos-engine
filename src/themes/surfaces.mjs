@@ -1,4 +1,6 @@
 // HarmonyOS port on Linux or HarmonyOS, Node 22+ via harden.mjs. No shell tools.
+import {patchPageSelection} from './selection.mjs'
+
 const browserColors = `using ohos_appearance::PaletteForeground;
 
 void AddWindowColors(ui::ColorMixer& mixer,
@@ -150,26 +152,29 @@ const titleBar = `  class BrowserTitleBar final : public ui::ColorProviderKey::I
   BrowserTitleBar browser_title_bar_{*this};
 `
 
-const appColors = `ui::ColorProviderKey::InitializerSupplier*
-AppBrowserController::GetBrowserTitleBar() {
+const appColors = `bool AppBrowserController::SupportsBrowserTitleBar() const {
   if (browser()->GetType() != BrowserWindowInterface::TYPE_APP ||
-      !AsWebAppBrowserController() || has_tab_strip() ||
-      AppUsesWindowControlsOverlay() || AppUsesUnframedMode() ||
-      AppUsesTabbed() || IsIsolatedWebApp() || !IsInstalled()) {
-    return nullptr;
+      has_tab_strip() || AppUsesWindowControlsOverlay() ||
+      AppUsesUnframedMode() || AppUsesTabbed() || IsIsolatedWebApp() ||
+      !IsInstalled()) {
+    return false;
   }
   auto* provider = WebAppProvider::GetForWebApps(browser()->GetProfile());
   if (!provider) {
-    return nullptr;
+    return false;
   }
   const auto& registrar = provider->registrar_unsafe();
   // Effective mode also rejects apps without a local OS installation.
-  if (registrar.IsInstalledByPolicy(app_id()) ||
-      registrar.IsSystemApp(app_id()) ||
-      registrar.GetAppEffectiveDisplayMode(app_id()) != DisplayMode::kStandalone) {
-    return nullptr;
-  }
-  return &browser_title_bar_;
+  return !registrar.IsInstalledByPolicy(app_id()) &&
+         !registrar.IsSystemApp(app_id()) &&
+         registrar.GetAppEffectiveDisplayMode(app_id()) == DisplayMode::kStandalone;
+}
+
+ui::ColorProviderKey::InitializerSupplier*
+AppBrowserController::GetBrowserTitleBar() {
+  return AsWebAppBrowserController() && SupportsBrowserTitleBar()
+             ? &browser_title_bar_
+             : nullptr;
 }
 
 void AppBrowserController::BrowserTitleBar::AddColorMixers(
@@ -189,38 +194,6 @@ void AppBrowserController::BrowserTitleBar::AddColorMixers(
 }
 
 `
-
-// PrefsTabHelper also calls this function when the profile's theme changes.
-// Reset the active pair on each update, before applying any system settings.
-// Blink still decides how to paint a selection using the site's own CSS.
-function patchPageSelection(stage) {
-  const profile = '#include "chrome/browser/profiles/profile.h"'
-  const system = '#if defined(USE_AURA)\n#if BUILDFLAG(IS_CHROMEOS)'
-  const end = '#endif  // BUILDFLAG(IS_LINUX)\n#endif  // BUILDFLAG(USE_AURA)'
-  stage('chrome/browser/renderer_preferences_util.cc',
-    '51463788562089eeb00d1ffcc02b5ace4489a5f983d4c2292156ef2f71cffee0', [
-      [profile, profile + '\n#include "chrome/browser/themes/ohos_appearance.h"'],
-      [system, `#if defined(USE_AURA)
-  prefs->active_selection_bg_color = blink::kDefaultActiveSelectionBgColor;
-  prefs->active_selection_fg_color = blink::kDefaultActiveSelectionFgColor;
-#if BUILDFLAG(IS_CHROMEOS)`],
-      [end, `#endif  // BUILDFLAG(IS_LINUX)
-
-  const auto* native = ui::NativeTheme::GetInstanceForWeb();
-  if (prefs->use_custom_colors &&
-      native->forced_colors() == ui::ColorProviderKey::ForcedColors::kNone &&
-      native->preferred_contrast() ==
-          ui::NativeTheme::PreferredContrast::kNoPreference) {
-    if (auto palette = ohos_appearance::GetPalette(profile);
-        palette && palette->page_selection) {
-      prefs->active_selection_bg_color = palette->accent;
-      prefs->active_selection_fg_color =
-          ohos_appearance::PaletteForeground(palette->accent);
-    }
-  }
-#endif  // BUILDFLAG(USE_AURA)`]
-    ])
-}
 
 function patchBrowserWidget(stage) {
   const includes = '#include "chrome/browser/themes/custom_theme_supplier.h"'
@@ -251,6 +224,14 @@ ${includes}
 export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
   patchBrowserWidget(stage)
+  // Keep the site's own supplier ready when the user switches back. The
+  // profile mixer wins only when explicitly selected by the widget above.
+  stage('chrome/browser/ui/web_applications/web_app_browser_controller.cc',
+    '67d694ed9ee10f7efcbeaf252e5f57eb9d3345b3ba356a142a0efb3079bab6da', [
+      [`  // If it's a webapp, always use default theme.
+  if (browser()->GetType() == BrowserWindowInterface::Type::TYPE_APP ||
+      AppBrowserController::IsWebApp(browser())) {`, '  if (!SupportsBrowserTitleBar()) {']
+    ])
   const controller = 'chrome/browser/ui/web_applications/app_browser_controller.'
   const delegate = '  // BrowserThemeProviderDelegate:'
   const member = '  scoped_refptr<CustomThemeSupplier> theme_supplier_;'
@@ -258,7 +239,8 @@ export function patchThemeSurfaces(stage) {
   stage(controller + 'h', '57367483a44e6b0878f0f82034baf89ff821699878783a41fee0105faff3614d', [
     ['#include "base/memory/raw_ptr.h"', `#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"`],
-    [delegate, `  // Returns the profile title-bar mixer only for eligible standalone apps.
+    [delegate, `  // Restrict both site colours and profile title bars to regular standalone apps.
+  bool SupportsBrowserTitleBar() const;
   ui::ColorProviderKey::InitializerSupplier* GetBrowserTitleBar();
 
 ` + delegate],

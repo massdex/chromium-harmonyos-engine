@@ -14,15 +14,14 @@ const includes = `#include "base/functional/callback_helpers.h"
 #include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
+#include "components/constrained_window/constrained_window_views.h"
 #include "components/services/app_service/public/cpp/app_launch_params.h"
 #include "ohos/adapter/web_app/web_app_adapter.h"
 #include "ui/base/interaction/element_identifier.h"
 #include "ui/base/models/dialog_model.h"
 #include "ui/base/models/simple_combobox_model.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
-#include "ui/views/bubble/bubble_dialog_model_host.h"
 #include "ui/views/widget/widget.h"
-#include "ui/views/window/dialog_delegate.h"
 #include "url/origin.h"`
 
 const chooser = `DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kExternalDestination);
@@ -133,10 +132,7 @@ ${widgetLaunch.start}
       }
       return;
     }
-    auto host = views::BubbleDialogModelHost::CreateModal(
-        std::move(model), ui::mojom::ModalType::kWindow);
-    views::DialogDelegate::CreateDialogWidget(std::move(host), nullptr, parent)
-        ->Show();
+    constrained_window::ShowBrowserModal(std::move(model), parent);
   }
 
   void Unavailable() {
