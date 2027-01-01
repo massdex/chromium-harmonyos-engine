@@ -1,4 +1,7 @@
 // Node 22+ with the pinned Chromium port and harden.mjs staging callback.
+import {patchColorPicker} from './picker.mjs'
+import {paletteFields} from './fields.mjs'
+
 const panel = 'chrome/browser/resources/side_panel/customize_chrome/appearance'
 const colors = "import {hexColorToSkColor, rgbToSkColor, skColorToHexColor} from 'chrome://resources/js/color_utils.js';"
 
@@ -81,13 +84,26 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
         changed: row.swatch !== skColorToHexColor(original),
       };
     });
+    const items = theme.savedPalettes.map(saved => {
+      const colors = parts.map(part => skColorToHexColor(saved[part]));
+      const name = this.i18n('windowPaletteTitle') + ' · ' + colors.join(', ');
+      return {
+        ...saved,
+        name,
+        remove: this.i18n('windowPaletteRemove') + ' · ' + colors.join(', '),
+        active: theme.hasWindowPalette && parts.every(
+            part => saved[part].value === theme.windowPalette[part].value),
+      };
+    });
     const pageSelection = this.pageSelectionDraft_ ??
         theme.windowPalette.pageSelection;
     return {
       rows,
+      picker: {items, overridden: theme.hasWindowPalette},
       pageSelection,
       invalid: rows.some(item => item.invalid),
-      changed: rows.some(item => item.changed) ||
+      changed: (theme.hasWindowPalette && !items.some(item => item.active)) ||
+          rows.some(item => item.changed) ||
           pageSelection !== theme.windowPalette.pageSelection,
     };
   }
@@ -114,24 +130,15 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
 
   protected onPageSelectionChange_(e: Event) {
     if (this.theme_?.windowPaletteEditable && !this.paletteSaving_ &&
-        e.currentTarget instanceof HTMLInputElement) {
-      this.pageSelectionDraft_ = e.currentTarget.checked;
+        e.currentTarget) {
+      this.pageSelectionDraft_ = (e.currentTarget as CrToggleElement).checked;
       this.paletteError_ = false;
       this.requestUpdate();
     }
   }
 
-  protected onPaletteToggle_(e: Event) {
-    if (e.currentTarget instanceof HTMLDetailsElement && !e.currentTarget.open) {
-      this.discardPalette_();
-    }
-  }
-
-  protected onPaletteKeydown_(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      this.onPaletteCloseClick_();
-    }
+  protected onPaletteClosed_() {
+    this.discardPalette_();
   }
 
   private discardPalette_() {
@@ -141,25 +148,40 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
     this.requestUpdate();
   }
 
-  protected onPaletteCloseClick_() {
-    this.discardPalette_();
-    const details = this.shadowRoot.querySelector<HTMLDetailsElement>(
-        '#windowPalette details');
-    if (details) {
-      details.open = false;
-      details.querySelector('summary')?.focus();
+  protected async onPaletteChoice_(e: CustomEvent<{
+    item: Theme['windowPalette'], remove: boolean,
+  }>) {
+    const theme = this.theme_;
+    if (!theme?.windowPaletteEditable || this.paletteSaving_) {
+      return;
     }
+    // A swatch never copies the other theme's page-selection opt-in.
+    const {frame, toolbar, accent} = e.detail.item;
+    const palette = {
+      frame, toolbar, accent, pageSelection: theme.windowPalette.pageSelection,
+    };
+    const handler = this.apiProxy_.handler;
+    await this.writePalette_(() => e.detail.remove ?
+        handler.removeWindowPalette(theme.appearanceKey, palette) :
+        handler.setWindowPalette(theme.appearanceKey, palette));
+  }
+
+  protected async onFollowAppsChange_(event: Event) {
+    const theme = this.theme_;
+    const button = event.currentTarget as CrToggleElement;
+    if (!theme?.windowPaletteEditable || this.paletteSaving_) {
+      return;
+    }
+    button.checked = theme.followBrowserTheme;
+    await this.writePalette_(() =>
+        this.apiProxy_.handler.setFollowBrowserTheme(!theme.followBrowserTheme));
   }
 
   protected async onPaletteClick_(e: Event) {
     const action = (e.currentTarget as HTMLElement).dataset['action'];
-    if (action === 'follow') {
-      e.preventDefault();
-    } else if (action !== 'apply' && action !== 'reset') {
-      return;
-    }
     const theme = this.theme_;
     if (!theme?.windowPaletteEditable || this.paletteSaving_ ||
+        (action !== 'apply' && action !== 'reset') ||
         (action === 'reset' && !theme.hasWindowPalette)) {
       return;
     }
@@ -176,105 +198,44 @@ const editor = `  private paletteDraft_: Partial<Record<PalettePart, PaletteRow>
         palette[part] = hexColorToSkColor(row.swatch);
       }
     }
+    const accepted = await this.writePalette_(() =>
+        this.apiProxy_.handler.setWindowPalette(theme.appearanceKey, palette));
+    if (accepted) {
+      this.$.chromeColors.$.hueSlider.hide();
+    }
+  }
 
-    const handler = this.apiProxy_.handler;
+  private async writePalette_(write: () => Promise<{accepted: boolean}>) {
     this.paletteSaving_ = true;
     this.paletteError_ = false;
     try {
-      const {accepted} = action === 'follow' ?
-          await handler.setFollowBrowserTheme(!theme.followBrowserTheme) :
-          await handler.setWindowPalette(theme.appearanceKey, palette);
-      // A rejected palette may be stale even if the theme key hasn't changed.
-      if (action !== 'follow') {
+      const {accepted} = await write();
+      if (!accepted) {
+        // Discard stale edits even if the underlying theme key is unchanged.
         this.discardPalette_();
+        this.paletteError_ = true;
       }
-      this.paletteError_ = !accepted;
+      return accepted;
     } catch {
       this.paletteError_ = true;
+      return false;
     } finally {
       this.paletteSaving_ = false;
-      handler.updateTheme();
+      this.apiProxy_.handler.updateTheme();
     }
   }
 
 `
 
-const picker = '<cr-theme-color-picker id="chromeColors"'
-const presetHint = `<p id="presetHint" ?hidden="\${!this.theme_?.windowPaletteEditable}">
-  $i18n{windowPalettePresetHint}
-</p>
-`
-
-const controls = `
-\${this.theme_?.windowPaletteEditable && this.paletteState_ ? html\`
-  <div id="windowPalette">
-    <details @toggle="\${this.onPaletteToggle_}"
-        @keydown="\${this.onPaletteKeydown_}">
-      <summary>$i18n{windowPaletteTitle}</summary>
-      \${this.paletteState_.rows.map(({part, label, row, rgb, invalidHex}) => html\`
-        <fieldset ?disabled="\${this.paletteSaving_}">
-          <legend style="--sample: \${row.swatch}">\${label}</legend>
-          <div class="paletteFields">
-            <input type="color" aria-label="\${label}" .value="\${row.swatch}"
-                data-part="\${part}" data-field="swatch"
-                @input="\${this.onPaletteInput_}">
-            <label>$i18n{windowPaletteHex}
-              <input dir="ltr" type="text" .value="\${row.hex}"
-                  spellcheck="false" aria-invalid="\${invalidHex}"
-                  data-part="\${part}" data-field="hex"
-                  @input="\${this.onPaletteInput_}">
-            </label>
-            \${rgb.map(item => html\`
-              <label>\${item.label}
-                <input dir="ltr" type="text" inputmode="numeric"
-                    .value="\${item.value}" aria-invalid="\${item.invalid}"
-                    data-part="\${part}" data-field="\${item.channel}"
-                    @input="\${this.onPaletteInput_}">
-              </label>
-            \`)}
-          </div>
-        </fieldset>
-      \`)}
-      <div role="alert" ?hidden="\${!this.paletteState_.invalid}">$i18n{windowPaletteInvalid}</div>
-      <label class="paletteFollow">
-        <input type="checkbox" .checked="\${this.paletteState_.pageSelection}"
-            ?disabled="\${this.paletteSaving_}" aria-describedby="pageSelectionHint"
-            @change="\${this.onPageSelectionChange_}">
-        $i18n{windowPaletteSelection}
-      </label>
-      <div id="pageSelectionHint">$i18n{windowPaletteSelectionHint}</div>
-      <div class="paletteActions">
-        <cr-button class="action-button"
-            ?disabled="\${this.paletteSaving_ || this.paletteState_.invalid ||
-                !this.paletteState_.changed}"
-            data-action="apply" @click="\${this.onPaletteClick_}">
-          $i18n{windowPaletteApply}
-        </cr-button>
-        <cr-button ?disabled="\${this.paletteSaving_ || !this.theme_.hasWindowPalette}"
-            data-action="reset" @click="\${this.onPaletteClick_}">
-          $i18n{windowPaletteReset}
-        </cr-button>
-        <cr-button @click="\${this.onPaletteCloseClick_}">$i18n{close}</cr-button>
-      </div>
-    </details>
-    <label class="paletteFollow">
-      <input type="checkbox" .checked="\${this.theme_.followBrowserTheme}"
-          ?disabled="\${this.paletteSaving_}" data-action="follow"
-          @click="\${this.onPaletteClick_}">
-      $i18n{windowPaletteFollow}
-    </label>
-    <div role="alert" ?hidden="\${!this.paletteError_}">$i18n{windowPaletteError}</div>
-  </div>
-\` : ''}
-`
-
-/** Add precise window colours to the existing Customize Chrome panel. */
+/** Connect the Customize panel's profile state to the existing colour picker. */
 export function patchThemeEditor(stage, styles) {
+  patchColorPicker(stage)
   const imports = "import {assert} from 'chrome://resources/js/assert.js';"
   const base = 'const AppearanceElementBase ='
   const connect = '  override connectedCallback() {'
   const theme = '        this.theme_ = theme;'
   stage(panel + '.ts', '70b9cd48850e61b0d6a455a17e5b6fb44c14dd6402985d8e8ba34a992c2f55bb', [
+    ['    chromeColors: HTMLElement,', "    chromeColors: HTMLElementTagNameMap['cr-theme-color-picker'],"],
     [imports, imports + '\n' + colors],
     ['      showColorPicker_: {type: Boolean},', `      paletteSaving_: {type: Boolean, state: true},
       paletteError_: {type: Boolean, state: true},
@@ -293,10 +254,9 @@ export function patchThemeEditor(stage, styles) {
     ['return !!this.theme_ && !this.theme_.thirdPartyThemeInfo;',
      'return !!this.theme_;'],
   ])
-  const endPicker = '</cr-theme-color-picker>'
+  const picker = '<cr-theme-color-picker id="chromeColors" ?hidden="${!this.showColorPicker_}">'
   stage(panel + '.html.ts', 'e2b9c93d0fdff31531990c41ead4ba083c5a2ebcadb9bfcbd487ae5fff0209be', [
-    [picker, presetHint + picker],
-    [endPicker, endPicker + controls],
+    [picker + '\n</cr-theme-color-picker>', paletteFields],
   ])
   const swatches = 'cr-theme-color-picker {'
   stage(panel + '.css', '539859e9bdfee4bfea3e34d0d5a4ef7ee22a11dac7f86908d28468401ca1d9ca', [

@@ -86,6 +86,37 @@ function patchThemeService(stage) {
 }
 
 const eligibility = `#if BUILDFLAG(ENABLE_EXTENSIONS)
+// Promotional screenshots are not part of a theme manifest. Pass only
+// validated RGB values to the panel, never extension URLs or file paths.
+SkColor PreviewColor(const base::DictValue* colors,
+                     const char* part,
+                     SkColor fallback) {
+  const auto* rgb = colors ? colors->FindList(part) : nullptr;
+  if (!rgb || rgb->size() < 3) {
+    return fallback;
+  }
+  for (size_t i = 0; i < 3; ++i) {
+    auto channel = (*rgb)[i].GetIfInt();
+    if (!channel || *channel < 0 || *channel > 255) {
+      return fallback;
+    }
+  }
+  return SkColorSetRGB((*rgb)[0].GetInt(), (*rgb)[1].GetInt(),
+                       (*rgb)[2].GetInt());
+}
+
+side_panel::mojom::ThirdPartyThemeInfoPtr ThemePreview(
+    const extensions::Extension& extension,
+    const ui::ColorProvider& provider) {
+  const auto* colors = extensions::ThemeInfo::GetColors(&extension);
+  return side_panel::mojom::ThirdPartyThemeInfo::New(
+      extension.id(), extension.name(),
+      PreviewColor(colors, "frame", provider.GetColor(ui::kColorFrameActive)),
+      PreviewColor(colors, "toolbar", provider.GetColor(kColorToolbar)),
+      PreviewColor(colors, "ntp_background",
+                   provider.GetColor(kColorNewTabPageBackground)));
+}
+
 extensions::ExtensionRegistry* ThemeRegistry(Profile* profile,
                                              ThemeService* service) {
   if (!profile->IsRegularProfile() || profile->IsOffTheRecord() ||
@@ -158,8 +189,7 @@ const endpoints = `void CustomizeChromePageHandler::GetInstalledThemes(
       for (const auto& entry : *entries) {
         if (entry->is_theme() &&
             SelectableTheme(profile_, *registry, entry->id())) {
-          themes.push_back(side_panel::mojom::ThirdPartyThemeInfo::New(
-              entry->id(), entry->name()));
+          themes.push_back(ThemePreview(*entry, web_contents_->GetColorProvider()));
         }
       }
     }
@@ -209,6 +239,11 @@ function patchHandler(stage) {
   const open = 'void OpenWebPage(Profile* profile, const GURL& url) {'
   stage(panel + 'customize_chrome.mojom',
       '132b23e0ba439d20970799b3cfde8c049c973ecacbc53b4dbb6d612f67f5b2c1', [
+        ['  // Human-readable theme name.\n  string name;', `  // Human-readable theme name.
+  string name;
+  skia.mojom.SkColor frame;
+  skia.mojom.SkColor toolbar;
+  skia.mojom.SkColor background;`],
         ['  SetFollowDeviceTheme(bool follow);', `  SetFollowDeviceTheme(bool follow);
 
   // Only installed user themes in this profile, independent of NTP images.
@@ -225,6 +260,8 @@ function patchHandler(stage) {
   stage(handler + 'cc',
       '16aa5e5e2cca6fbb1693aa76b2f866b29df33f8ee6ae2601bcb67ab4cd8e090a', [
         ['namespace {', `#if BUILDFLAG(ENABLE_EXTENSIONS)
+#include "base/values.h"
+#include "chrome/common/extensions/manifest_handlers/theme_handler.h"
 #include "components/crx_file/id_util.h"
 #include "extensions/browser/blocklist_extension_prefs.h"
 #include "extensions/browser/extension_prefs.h"
@@ -239,6 +276,13 @@ ${selectTheme};
 #endif
 
 namespace {`],
+        [`      auto third_party_theme_info =
+          side_panel::mojom::ThirdPartyThemeInfo::New();
+      third_party_theme_info->id = theme_extension->id();
+      third_party_theme_info->name = theme_extension->name();
+      theme->third_party_theme_info = std::move(third_party_theme_info);`,
+         `      theme->third_party_theme_info =
+          ThemePreview(*theme_extension, web_contents_->GetColorProvider());`],
         [open, eligibility + open],
         [follow, endpoints + follow],
       ])

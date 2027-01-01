@@ -55,7 +55,7 @@ test('Listing and application resolve the same eligible installed theme', () => 
   const list = handler.split('::GetInstalledThemes(')[1].split('\n}')[0]
   inOrder(list, 'ThemeRegistry(profile_, theme_service_)', 'enabled_extensions()',
       'disabled_extensions()', 'SelectableTheme(profile_, *registry, entry->id())',
-      'entry->id(), entry->name()')
+      'ThemePreview(*entry, web_contents_->GetColorProvider())')
   const apply = handler.split('::ApplyInstalledTheme(')[1].split('\n}')[0]
   inOrder(apply, 'ThemeRegistry(profile_, theme_service_)',
       'SelectableTheme(profile_, *registry, id)', 'if (theme &&', 'SelectStoreTheme(')
@@ -72,10 +72,21 @@ test('The reply reflects the completed build, including refusal and cancellation
   assert.match(handler, /WrapCallbackWithDefaultInvokeIfNotRun\(\s*std::move\(callback\), false\)/)
 })
 
+test('each installed theme presents its own local preview inside the native tile', () => {
+  const html = staged.get(categories + 'html.ts')
+  const style = staged.get(categories + 'css')
+  assert.match(html, /installedThemes_\.map[^]*?class="tile[^]*?customize-chrome-check-mark-wrapper[^]*?class="image-container[^]*?class="label"/)
+  assert.match(html, /item\.frame[^]*item\.toolbar[^]*item\.background/)
+  assert.match(style, /\.theme-preview/)
+  assert.match(handler, /extension\.id\(\), extension\.name\(\),[^]*"frame"[^]*"toolbar"[^]*"ntp_background"/)
+  assert.match(handler, /!channel \|\| \*channel < 0 \|\| \*channel > 255/)
+  assert.doesNotMatch(style.slice(0, style.indexOf('cr-grid {')), /https?:|url\(/)
+})
+
 test('Change theme keeps store themes separate from background collections', () => {
   const html = staged.get(categories + 'html.ts')
   const page = staged.get(categories + 'ts')
-  assert.match(html, /installedThemes_\.map[^]*<cr-button data-theme-id="\$\{item.id\}"[^]*onInstalledThemeClick_/)
+  assert.match(html, /installedThemes_\.map[^]*<div class="tile" tabindex="0" role="button" data-theme-id="\$\{item.id\}"[^]*onInstalledThemeClick_/)
   assert.match(page, /dataset\['themeId'\]/)
   assert.doesNotMatch(html, /@[-\w]+="\$\{[^}]*=>/)
   assert.doesNotMatch(staged.get(categories + 'css'), /aria-pressed="/)

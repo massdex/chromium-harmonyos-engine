@@ -15,18 +15,20 @@ const panel = 'chrome/browser/resources/side_panel/customize_chrome/appearance'
 
 const styles = readFileSync('src/themes/editor.css', 'utf8')
 const pending = prepare(stage => patchThemeEditor(stage, styles))
-assert.deepEqual([...pending.keys()].sort(), ['.css', '.html.ts', '.ts'].map(ext => panel + ext))
+const directory = 'ui/webui/resources/cr_components/theme_color_picker/'
+assert.deepEqual([...pending.keys()].sort(), [panel, directory + 'theme_color_picker',
+  directory + 'theme_hue_slider_dialog'].flatMap(name =>
+  ['.css', '.html.ts', '.ts'].map(ext => name + ext)))
 
 class Input {
   constructor(value) { this.value = value }
 }
-class Details {
-  open = true
-  querySelector() { return null }
-}
 class Element {
-  details = new Details()
-  shadowRoot = {querySelector: () => this.details}
+  open = true
+  $ = {chromeColors: {$: {hueSlider: {hide: () => {
+    this.open = false
+    bindings(this.render(), '@palette-closed')[0].call(this)
+  }}}}}
   connectedCallback() {}
   requestUpdate() {}
   willUpdate() {}
@@ -42,7 +44,7 @@ function load(source, modules = {}) {
   const exports = {}
   runInNewContext(result.outputText, {
     exports, require: name => modules[name] ?? {}, customElements: {define() {}},
-    HTMLInputElement: Input, HTMLDetailsElement: Details,
+    HTMLInputElement: Input,
   })
   return exports
 }
@@ -78,7 +80,7 @@ function bindings(view, attribute) {
 }
 
 const installed = {
-  appearanceKey: 'installed',
+  appearanceKey: 'installed', savedPalettes: [],
   thirdPartyThemeInfo: {id: 'extension', name: 'Example'},
   windowPaletteEditable: true, hasWindowPalette: false, followBrowserTheme: true,
   windowPalette: {
@@ -101,6 +103,10 @@ function fixture() {
     updateAttachedTabState() {}, updateNtpManagedByName() {},
     setWindowPalette(key, palette) {
       writes.push([key, structuredClone(palette)])
+      return state.reply()
+    },
+    removeWindowPalette(key, palette) {
+      writes.push(['remove', key, structuredClone(palette)])
       return state.reply()
     },
     setFollowBrowserTheme(enabled) {
@@ -130,7 +136,10 @@ function editor(element) {
   const view = element.render()
   const section = view.values.find(value => value?.parts?.[0].includes('id="windowPalette"'))
   assert(section)
-  const [apply, reset, close, follow] = bindings(section, '@click')
+  const [reset, apply] = bindings(section, '@click')
+  const toggle = view.values.find(value => value?.parts?.[0].includes('id="appColours"'))
+  const [follow] = bindings(toggle, '@change')
+  const [choice] = bindings(view, '@palette-choice')
   const click = (handler, action) =>
     handler.call(element, {currentTarget: {dataset: {action}}, preventDefault() {}})
   const parts = bindings(section, 'data-part')
@@ -139,7 +148,9 @@ function editor(element) {
   assert.deepEqual(fields, Array(3).fill(['red', 'green', 'blue']).flat())
   return {
     values: bindings(section, '.value'),
-    checked: bindings(section, '.checked').at(-1),
+    checked: bindings(toggle, '.checked')[0],
+    swatches: bindings(view, '.palette')[0].items,
+    choose: (item, remove) => choice.call(element, {detail: {item, remove}}),
     selection: bindings(section, '.checked')[0],
     select(checked) {
       const input = new Input()
@@ -147,7 +158,8 @@ function editor(element) {
       bindings(section, '@change')[0].call(element, {currentTarget: input})
     },
     error: !bindings(section, '?hidden').at(-1),
-    disabled: bindings(section, '?disabled').slice(-3),
+    disabled: [...bindings(section, '?disabled').slice(-2).reverse(),
+      bindings(toggle, '?disabled')[0]],
     input(index, value) {
       const input = new Input(value)
       const part = parts[index]
@@ -156,16 +168,80 @@ function editor(element) {
       bindings(section, '@input')[index].call(element, {currentTarget: input})
     },
     apply: () => click(apply, 'apply'), reset: () => click(reset, 'reset'),
-    close: () => close.call(element), follow: () => click(follow, 'follow'),
+    close: () => element.$.chromeColors.$.hueSlider.hide(),
+    follow: () => follow.call(element, {currentTarget: {checked: false}}),
   }
 }
+
+test('the existing hue dialog owns precise fields and the native grid owns saved colours', () => {
+  const base = 'ui/webui/resources/cr_components/theme_color_picker/'
+  const dialog = pending.get(base + 'theme_hue_slider_dialog.html.ts')
+  const grid = pending.get(base + 'theme_color_picker.html.ts')
+  const view = pending.get(panel + '.html.ts')
+  assert.match(view, /<cr-theme-color-picker [^]*?id="windowPalette" slot="palette"[^]*?<\/cr-theme-color-picker>/)
+  assert.doesNotMatch(view, /<details|<dialog|<cr-dialog/)
+  assert.match(grid, /<cr-grid [^]*?saved-colour[^]*?<cr-theme-color [^]*?remove-swatch[^]*?id="customColor"[^]*?<\/cr-grid>/)
+  assert.match(grid, /<cr-theme-hue-slider-dialog[^]*?<slot name="palette"><\/slot>/)
+  assert.match(dialog, /<dialog [^]*?<cr-slider [^]*?<slot><\/slot>[^]*?<\/dialog>/)
+  assert.match(pending.get(base + 'theme_hue_slider_dialog.css'), /max-block-size: calc\(100dvh/)
+})
+
+test('native picker routes the saved swatch, its separate ×, the eyedropper and Escape', () => {
+  const item = {frame: {value: 0xff000000}, toolbar: {value: 0xff123456},
+    accent: {value: 0xffffffff}, name: 'Colours', remove: 'Delete', active: true}
+  const fired = []
+  const dialogEvents = []
+  class Events {
+    add() { dialogEvents.push('listen') }
+    removeAll() { dialogEvents.push('clear') }
+  }
+  const base = {
+    ...modules,
+    '//resources/cr_elements/i18n_mixin_lit.js': {I18nMixinLit: base => base},
+    '//resources/js/event_tracker.js': {EventTracker: Events},
+    './theme_color_picker.mojom-webui.js': {browserProxyFactory: {getInstance: () => ({})}},
+    './color_utils.js': {EMPTY_COLOR: {}, ColorType: {NONE: 0, CUSTOM: 1}},
+    './theme_color_picker.html.js': load(pending.get(directory + 'theme_color_picker.html.ts'), modules),
+    './theme_hue_slider_dialog.html.js': load(pending.get(directory + 'theme_hue_slider_dialog.html.ts'), modules),
+  }
+  const {ThemeColorPickerElement} = load(pending.get(directory + 'theme_color_picker.ts'), base)
+  const {ThemeHueSliderDialogElement} = load(pending.get(directory + 'theme_hue_slider_dialog.ts'), base)
+  const picker = new ThemeColorPickerElement()
+  const dialog = new ThemeHueSliderDialogElement()
+  picker.palette = {items: [item], overridden: true}
+  picker.willUpdate(new Map([['palette', null]]))
+  picker.$.hueSlider = dialog
+  picker.fire = dialog.fire = (name, detail) => fired.push([name, detail?.remove, detail?.item])
+  dialog.hasAttribute = name => name === 'expanded'
+  dialog.$.dialog = {
+    showModal() { dialogEvents.push('show') },
+    style: {removeProperty: key => dialogEvents.push(key)},
+  }
+  const grid = picker.render()
+  assert.equal(bindings(grid, '.foregroundColor').at(-2), item.frame)
+  assert.equal(bindings(grid, '.backgroundColor').at(-2), item.toolbar)
+  assert.equal(bindings(grid, '.baseColor').at(-1), item.accent)
+  assert.deepEqual(bindings(grid, '?checked'), [false, false, true, false])
+  const [choose, remove, open] = bindings(grid, '@click').slice(-3)
+  for (const [click, deleting] of [[choose, false], [remove, true]]) {
+    click.call(picker, {currentTarget: {dataset: {index: '0'},
+      hasAttribute: key => deleting && key === 'data-remove'}})
+  }
+  open.call(picker)
+  bindings(dialog.render(), '@close')[0].call(dialog)
+  assert.deepEqual(dialogEvents, ['show', 'listen', 'left', 'top', 'clear'])
+  assert.deepEqual(fired, [['palette-choice', false, item], ['palette-choice', true, item],
+    ['palette-closed', undefined, undefined]])
+  picker.palette = null
+  assert.equal(bindings(picker.render(), '@click').length, 3)
+})
 
 test('window colours use class handlers, reactive state and a declarative template', () => {
   const template = pending.get(panel + '.html.ts')
   const source = pending.get(panel + '.ts')
   assert.doesNotMatch(template, /@[-\w]+="\$\{[^}]*=>|^\s*(?:const|let|if)\b/m)
   const controls = template.slice(template.indexOf('id="windowPalette"'),
-      template.indexOf('</details>'))
+      template.indexOf('</cr-theme-color-picker>'))
   const listeners = [...controls.matchAll(/@(\w+)="\$\{this\.(\w+)\}"/g)]
   assert(listeners.length > 0)
   for (const [, event, name] of listeners) {
@@ -176,7 +252,8 @@ test('window colours use class handlers, reactive state and a declarative templa
     assert(source.includes(property + ': {type:'))
     assert(source.includes('protected accessor ' + property + ':'))
   }
-  for (const action of ['apply', 'reset', 'follow']) assert(template.includes('data-action="' + action + '"'))
+  for (const action of ['apply', 'reset']) assert(template.includes('data-action="' + action + '"'))
+  assert.match(template, /id="appColours"[^]*<cr-toggle[^]*@change="\${this.onFollowAppsChange_}"/)
   for (const field of ['hex', 'swatch']) assert(template.includes('data-field="' + field + '"'))
 })
 
@@ -243,6 +320,29 @@ test('page selection requires an explicit Apply and follows the active theme', a
   assert.equal(editor(element).selection, false)
 })
 
+test('saved black and white, selected ring, removal, and detached override', async () => {
+  const {element, send, writes} = fixture()
+  const black = {value: 0xff000000}
+  const dark = {frame: black, toolbar: black, accent: {value: 0xffffffff}, pageSelection: false}
+  const highlighted = {...dark, pageSelection: true}
+  send({savedPalettes: [dark], windowPalette: {...installed.windowPalette, pageSelection: true}})
+  const ui = editor(element)
+  assert.equal(ui.swatches.length, 1)
+  assert.equal(ui.swatches[0].active, false)
+  assert.match(ui.swatches[0].name, /#000000, #000000, #ffffff/)
+  await ui.choose(ui.swatches[0], false)
+  send({savedPalettes: [dark], hasWindowPalette: true, windowPalette: highlighted})
+  const after = editor(element)
+  assert.equal(after.swatches[0].active, true)
+  assert.equal(after.disabled[0], true)
+  await after.choose(after.swatches[0], true)
+  assert.deepEqual(writes, [['installed', highlighted], ['remove', 'installed', highlighted]])
+  send({savedPalettes: [], hasWindowPalette: true, windowPalette: highlighted})
+  assert.equal(editor(element).disabled[0], false)
+  assert.equal(editor(element).swatches.length, 0)
+  assert.equal(editor(element).values[0], '#000000')
+})
+
 test('invalid input blocks Apply, preserves preview and cancels without writes', async () => {
   const {element, writes} = fixture()
   const ui = editor(element)
@@ -261,7 +361,7 @@ test('invalid input blocks Apply, preserves preview and cancels without writes',
     await ui.apply()
   }
   ui.close()
-  assert.equal(element.details.open, false)
+  assert.equal(element.open, false)
   assert.equal(editor(element).values[0], '#010203')
   assert.deepEqual(writes, [])
 })

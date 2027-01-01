@@ -22,11 +22,17 @@ const launch = new SourceTextModule(readFileSync('src/widgets/launch.mjs','utf8'
 const title = new SourceTextModule(readFileSync('src/shortcuts/title-controls.mjs','utf8'))
 const categories = new SourceTextModule(readFileSync('src/themes/categories.mjs','utf8'))
 const theme_library = new SourceTextModule(readFileSync('src/themes/library.mjs','utf8'))
+const theme_palettes = new SourceTextModule(readFileSync('src/themes/palettes.mjs','utf8'))
+const theme_fields = new SourceTextModule(readFileSync('src/themes/fields.mjs','utf8'))
+const theme_picker = new SourceTextModule(readFileSync('src/themes/picker.mjs','utf8'))
 const theme_preferences = new SourceTextModule(readFileSync('src/themes/preferences.mjs','utf8'))
 const theme_editor = new SourceTextModule(readFileSync('src/themes/editor.mjs','utf8'))
 const theme_selection = new SourceTextModule(readFileSync('src/themes/selection.mjs','utf8'))
 const theme_surfaces = new SourceTextModule(readFileSync('src/themes/surfaces.mjs','utf8'))
 await mod.link(async specifier => {
+  if (specifier === './palettes.mjs') return theme_palettes
+  if (specifier === './fields.mjs') return theme_fields
+  if (specifier === './picker.mjs') return theme_picker
   if (specifier === './categories.mjs') return categories
   if (specifier === './selection.mjs') return theme_selection
   if (specifier === '../themes/library.mjs') return theme_library
@@ -71,6 +77,9 @@ assert.deepEqual(Object.getOwnPropertyNames(launch.namespace), ['widgetLaunch'])
 assert.deepEqual(Object.keys(title.namespace), ['patchTitleControls'])
 assert.deepEqual(Object.keys(categories.namespace), ['patchCategories'])
 assert.deepEqual(Object.keys(theme_library.namespace), ['patchInstalledThemes'])
+assert.deepEqual(Object.getOwnPropertyNames(theme_palettes.namespace), ['storage'])
+assert.deepEqual(Object.getOwnPropertyNames(theme_fields.namespace), ['paletteFields'])
+assert.deepEqual(Object.keys(theme_picker.namespace), ['patchColorPicker'])
 assert.deepEqual(Object.keys(theme_preferences.namespace), ['patchWindowPreferences'])
 assert.deepEqual(Object.keys(theme_editor.namespace), ['patchThemeEditor'])
 assert.deepEqual(Object.keys(theme_selection.namespace), ['patchPageSelection'])
@@ -84,6 +93,7 @@ assert(readFileSync('README.md','utf8').includes('fallback to run '+fallback[1]+
 for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
                     'widgets/catalogue.mjs','widgets/launch.mjs',
                     'themes/categories.mjs','themes/editor.css',
+                    'themes/fields.mjs','themes/palettes.mjs','themes/picker.mjs',
                     'themes/library.mjs','themes/preferences.mjs','themes/editor.mjs',
                     'themes/surfaces.mjs','themes/selection.mjs','themes/ohos_appearance.h',
                     'build/external-links.mjs','launcher/profile-pin.mjs',
@@ -199,18 +209,24 @@ assert.deepEqual(check.trim().split('\n'),[
   '01c2dfdde36f3287798b9709b04a4766282906685f2e30124272ac28eccdc967 chrome/browser/extensions/api/settings_private/prefs_util.cc',
   '84353237c47364ca167a5269373a35474166971083a0455182a9e8e4e5add74b chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h',
   '52745c8c33d3c2118d3172f2fa759498e4cb920902abada938f610c34eeb85d0 chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.cc',
-  '1b114753f33c2617de15c8853f112e7955c9c9b60bd113a133c34df4e2260289 chrome/browser/themes/theme_service.cc',
-  '200ad1173d9535299aa0d4631642a7577722609fd91edc02efa4533fbec61810 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome.mojom',
-  '2df068585c372aa293c30248b4d7aeccee5d46fcc759c0934af3b9b85579825e chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.h',
-  '63f76b0db37a3771b4069b02cc819793325d7141d1d3b926edd82faf0373fb20 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.cc',
-  '09eb36b4965a39c9ff5aa39f67f7372acd2a5eefa1e6fd9c38fe48753f21a959 chrome/browser/resources/side_panel/customize_chrome/categories.ts',
-  '024533650380dde33506538a9f4d9c7e6062dff7e3555905bd69b0f6d281b259 chrome/browser/resources/side_panel/customize_chrome/categories.html.ts',
-  '49c19bea5e0019b69506c7054552f31ae0435e6086f87937a8f4ad09cb725dad chrome/browser/resources/side_panel/customize_chrome/categories.css',
+  'f83f71d9ba10feddf0889632c5ea7f88bf5dc09aca7b7dce4b7f5766e28517bb chrome/browser/themes/theme_service.cc',
+  '7a6833dca8b4df67fc58046f2139e643451ef7f759e9f4db17c0390afe7529fd chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome.mojom',
+  '0107e5037c76d91093ea5b8e197219f2325cc7a5fbd635f7504883db224707c3 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.h',
+  '893a643f3ca7d3900b10c99768822901300b3c58767de07a5c169d3a1fc917f9 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.cc',
+  '26d5d843d7156251a65a6f7a0663336ea6cd32b05b5cbee2e399b7fe836507ea chrome/browser/resources/side_panel/customize_chrome/categories.ts',
+  'bb52292cd98736679d31df5533510dcd3166da5ee75786d85686a6deef181096 chrome/browser/resources/side_panel/customize_chrome/categories.html.ts',
+  '9171a329f9d5917121f5a6a30d42b466ef30b961b6d040e18c28b0383b2e742f chrome/browser/resources/side_panel/customize_chrome/categories.css',
   '752a0953d764d422e06afbc69d1edbe389fc04052c298c2ed7d771ff63e23f2e chrome/browser/themes/BUILD.gn',
-  '138d2642e0d2958fe1cf10cbd9b64f5d8d78f432306cd95e1d40de50fe4f4cf8 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_ui.cc',
-  'd077413e4a0d8a3e26ce977515b2d47a9d3582264cc7d3fd5bfc1c99c6b22a8b chrome/browser/resources/side_panel/customize_chrome/appearance.ts',
-  'e349fa50d03d61f41794c6fb40ec4c248b0f2a020a8cc9d60b1f702ea657c1d9 chrome/browser/resources/side_panel/customize_chrome/appearance.html.ts',
-  '3b347ee80c8c40c794e07928d2f57e80c392d26b7002adae7433bf60f28fd21a chrome/browser/resources/side_panel/customize_chrome/appearance.css',
+  '7c8e57e4565862743a584658124e111d7bcb4789216761a8b53c4614c9ea5c7b chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_ui.cc',
+  '942bb77dd884501176c75c7fe0f22f152ee7a1e62d344a90751278d8dece1cb7 ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.html.ts',
+  '0af2e06d12b2cf88dce8f6d4c5648e89cafcaca95e96fab21d292acafb960f61 ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.css',
+  '19a47e5bc83a840b8751addb319f021899a4c8a8ce44506d6239eaeb2c1a6084 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.css',
+  '3dd2bb1c4855669ee025d589517c89fc1f2fc3524d82852e13296ca6d72ba8a0 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.html.ts',
+  '8a6ff4686cdce6cf45bb247d523349d5ee65ea606affd2e9213272c997f77112 ui/webui/resources/cr_components/theme_color_picker/theme_hue_slider_dialog.ts',
+  'b91fe0a81885b4d7ede2fc56f4f6ab5e32d7313344a53e5dbcf32fc3d50d311a ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts',
+  '485d583b1581df1b9b70d50fa3c2e17f1bf7a0401298f6e8df8547b6b649086b chrome/browser/resources/side_panel/customize_chrome/appearance.ts',
+  'd2ce185e41c31811ba0620a21783ee2a89db8c754a0a5f8e1ff8c171cb769164 chrome/browser/resources/side_panel/customize_chrome/appearance.html.ts',
+  '8caecf9ab4a7730aab7708988c3dac4ec9b82760d9fe37592b616efb6be9be4a chrome/browser/resources/side_panel/customize_chrome/appearance.css',
   '5a2e65c41055559c2dc260a41a7e87c599fdb3301c1d43037a48852dd8638eb0 chrome/browser/renderer_preferences_util.cc',
   'f271d87a6294dbf89785e5b8fb0d6af12f0b3cce801d1b71087f4f305bd198e0 third_party/blink/public/common/renderer_preferences/renderer_preferences.h',
   '51cc75370995e8402b6825b6652cee45149169afc7056dcc9376bfeffd973d14 third_party/blink/public/mojom/renderer_preferences.mojom',
@@ -220,9 +236,9 @@ assert.deepEqual(check.trim().split('\n'),[
   'c3652f515553e61ff1f60e28191211684f7a5f8aae91133d3a29a79b1db667ec third_party/blink/renderer/core/exported/web_view_impl.cc',
   'd134d30a6ae2d471b3edd6c20103ce669452139d18cfbf9668f6c97635596081 third_party/blink/renderer/core/layout/layout_theme.cc',
   'ed6735dbedd130a37a608565a00906ae53c30d49e75f266805c5922d9928d6bb chrome/browser/ui/views/frame/browser_widget.cc',
-  '96410dc4c295b6a28e181bc5f0a8c52ed669b77fee218616d9c80e2956d5db7a chrome/browser/ui/web_applications/app_browser_controller.h',
-  '68b8665e698195f2989a94e3d6430b432e0f8c4767b04de5e9d03fa3b41cd2c8 chrome/browser/ui/web_applications/app_browser_controller.cc',
-  '473330c714d92d4f684a03b51d0778413aec3767cca03b4fd04ded599f709ea1 chrome/browser/themes/ohos_appearance.h',
+  'cfa7d03fb150c414833df32dba0b7c54294cca18ac9472a58cad175b60542caa chrome/browser/ui/web_applications/app_browser_controller.h',
+  '6d08350535daf409a793ab96b1b98895f428476ada160a8b12ec9ed6589a65a2 chrome/browser/ui/web_applications/app_browser_controller.cc',
+  '5a34bd23232e0ef26ce91712a6cffed8ae75e980e7afadb47d524370de6e403d chrome/browser/themes/ohos_appearance.h',
   'cea00dea5c5cb7e0c05f5678438cf172f9e9695b1340fe2ca8ce9ea3a6a398c6 chrome/browser/resources/app_home/shortcut_appearance.ts',
   '988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e chrome/browser/resources/app_home/shortcut_dialog.ts',
   '8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069 chrome/browser/resources/app_home/shortcut_dialog.html.ts',

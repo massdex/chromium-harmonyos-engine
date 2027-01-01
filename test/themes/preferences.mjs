@@ -14,7 +14,7 @@ const header = readFileSync('src/themes/ohos_appearance.h', 'utf8')
 const storage = service.match(/^namespace ohos_appearance \{[^]*?^}  \/\/ namespace ohos_appearance/m)?.[0] ?? ''
 const fixture = readFileSync('test/themes/profile.inc', 'utf8') +
     header.slice(header.indexOf('namespace ohos_appearance {'), header.indexOf('};', header.indexOf('struct Palette')) + 2) +
-    '}\n' + storage.replace(/^(std::optional<(?:SkColor|Palette)>|bool|std::string) /gm, 'constexpr $1 ') +
+    '}\n' + storage.replace(/^(std::optional<(?:SkColor|Palette)>|bool|std::string|std::vector<Palette>|base::DictValue) /gm, 'constexpr $1 ') +
     '\nusing namespace ohos_appearance;\nconstexpr Palette choice{0xff000000, 0xfffefdfc, 0xff00824f};\n'
 
 test('local overrides survive a switch and never cross profiles or preset keys', () => {
@@ -93,6 +93,40 @@ static_assert([] {
 `)
 })
 
+test('presets share three colours across themes only within one regular profile', () => {
+  compile(fixture + `
+static_assert([] {
+  Profile p, other;
+  const auto key = ThemeKey(&p);
+  auto black = choice;
+  black.toolbar = black.frame;
+  black.accent = 0xffffffff;
+  auto marked = black;
+  marked.page_selection = true;
+  if (!SetPalette(&p, key, marked) || !SetPalette(&p, key, black) ||
+      !SetPalette(&p, key, choice) || !SavedPalettes(&other).empty())
+    return false;
+  const auto items = SavedPalettes(&p);
+  if (items.size() != 2 || items[0] != black || items[1] != choice)
+    return false;
+  p.extension = false;
+  if (SavedPalettes(&p) != items || GetPalette(&p) ||
+      RemovePalette(&p, key, choice)) return false;
+  p.extension = true;
+  if (!RemovePalette(&p, key, choice) || GetPalette(&p) != choice ||
+      RemovePalette(&p, key, choice)) return false;
+  if (!SetPalette(&p, key, {}) || SavedPalettes(&p).size() != 1) return false;
+  p.private_mode = true;
+  if (!SavedPalettes(&p).empty() || RemovePalette(&p, key, black)) return false;
+  p.private_mode = false;
+  p.prefs.swatches.front().toolbar.reset();
+  return SavedPalettes(&p).empty();
+}());
+`)
+  assert.match(panel('.mojom'), /array<WindowPalette> saved_palettes;/)
+  assert.match(panel('_page_handler.cc'), /ohos_appearance::RemovePalette\(/)
+})
+
 test('the existing Customize panel receives all three values and the two local controls', () => {
   assert.match(service, /RegisterDictionaryPref\(ohos_appearance::kPalettes\);/)
   assert.match(service, /RegisterBooleanPref\(ohos_appearance::kFollow, true\);/)
@@ -105,7 +139,8 @@ test('the existing Customize panel receives all three values and the two local c
     assert(panel('_page_handler.cc').includes('palette ? palette->' + part))
   }
   assert.match(panel('_page_handler.h'), /SetFollowBrowserThemeCallback callback\) override;/)
-  const editor = readFileSync('src/themes/editor.mjs', 'utf8')
+  const editor = ['editor', 'fields'].map(name =>
+      readFileSync('src/themes/' + name + '.mjs', 'utf8')).join('\n')
   const ids = new Set(editor.match(/windowPalette[A-Z]\w+/g))
   ids.delete('windowPaletteEditable')
   assert(ids.size >= 12)

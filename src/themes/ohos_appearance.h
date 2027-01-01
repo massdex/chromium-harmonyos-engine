@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/gfx/color_utils.h"
@@ -35,11 +36,15 @@ bool Editable(Profile* profile);
 std::string ThemeKey(Profile* profile);
 // Load a complete, valid override or let the underlying theme supply colours.
 std::optional<Palette> GetPalette(Profile* profile);
+// List colour choices without copying the active theme's selection preference.
+std::vector<Palette> SavedPalettes(Profile* profile);
+// Delete this triple without editing the currently displayed colours.
+bool RemovePalette(Profile* profile, const std::string& key, Palette colors);
 // Apply or remove the current theme's local override if the target is current.
 bool SetPalette(Profile* profile,
                 const std::string& key,
                 std::optional<Palette> palette);
-// Query whether the profile supplies colours for ordinary standalone apps.
+// Query whether the profile supplies colours for ordinary web apps.
 bool FollowProfile(Profile* profile);
 // Select browser or site styling without modifying any installed app.
 bool SetFollowProfile(Profile* profile, bool enabled);

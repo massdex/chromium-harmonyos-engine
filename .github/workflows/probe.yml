@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-5295a1d82fc2339eac3f826f7229bcaf795be345-{0}-53102146573-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-a85fc6b49ee633c33affa5b935ca4ba005050a04-{0}-53111520732-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -426,7 +426,7 @@ jobs:
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
           mkdir -p changes/build changes/shortcuts changes/launcher changes/widgets changes/themes
-          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs widgets/catalogue.mjs widgets/launch.mjs themes/library.mjs themes/preferences.mjs themes/editor.mjs themes/surfaces.mjs themes/ohos_appearance.h themes/categories.mjs themes/editor.css themes/selection.mjs; do
+          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs widgets/catalogue.mjs widgets/launch.mjs themes/library.mjs themes/preferences.mjs themes/editor.mjs themes/surfaces.mjs themes/ohos_appearance.h themes/categories.mjs themes/editor.css themes/fields.mjs themes/palettes.mjs themes/picker.mjs themes/selection.mjs; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
@@ -450,14 +450,17 @@ jobs:
           echo "830ec5e075ff02e44206ad456d4b82c09c19f230b6eb783299584714f16e68a2  changes/shortcuts/title-controls.mjs" | sha256sum -c -
           echo "d383dcc95503e33ae48c25f0ceb3199af06a63de95e74814a66b5d7a59329447  changes/widgets/catalogue.mjs" | sha256sum -c -
           echo "31c10980bad3d3c81a8d474140ee6dd44f860f7ab2bd543a27b945b39d672459  changes/widgets/launch.mjs" | sha256sum -c -
-          echo "a2aea6678f7fb1af53be28e4824177da984b1b4471e8aa7ff838f30e05cd46bc  changes/themes/library.mjs" | sha256sum -c -
-          echo "e07cd4ebe1b5bb827c571b6f77510c3d61c3586484944a505f40857f9516ffca  changes/themes/preferences.mjs" | sha256sum -c -
-          echo "4fb0dfd931d5e2f4c97f7a1bbeddf6742a0f812382a8ce525c612d6c6cf0ef64  changes/themes/editor.mjs" | sha256sum -c -
-          echo "1403eaf286b3fa996af1d4710ff1215e19d232072c3a208ff7d3375baa610ee1  changes/themes/surfaces.mjs" | sha256sum -c -
-          echo "473330c714d92d4f684a03b51d0778413aec3767cca03b4fd04ded599f709ea1  changes/themes/ohos_appearance.h" | sha256sum -c -
-          echo "bf6baa21a011a3845a4695bb17836225793c0212313b6b0922f22523119bd0c7  changes/themes/categories.mjs" | sha256sum -c -
-          echo "c05eafff1d5c92aa551d4231f7a8e288806ba4c0c5465a420cff1c6f105b6c29  changes/themes/editor.css" | sha256sum -c -
+          echo "fa316dd33e96ff5d8400863af89496b10fc981fe60680435232d59123b01158e  changes/themes/library.mjs" | sha256sum -c -
+          echo "b7f862a4fa3ce96b84675aca1d05eb49aabdc137588c38b798dd80697e84d25a  changes/themes/preferences.mjs" | sha256sum -c -
+          echo "361a59b010c6b8db35a2c5c27801d3edcb0dfbd94a4e389741149084bda39536  changes/themes/editor.mjs" | sha256sum -c -
+          echo "8c582f150914a2ad507958f4671d49a1c08c04cb875d1464a0afb5b0a843aeaa  changes/themes/surfaces.mjs" | sha256sum -c -
+          echo "5a34bd23232e0ef26ce91712a6cffed8ae75e980e7afadb47d524370de6e403d  changes/themes/ohos_appearance.h" | sha256sum -c -
+          echo "152dae0989ab1d7f2eb9112b661505a05298c6cc6267877ba69c7e03e2ee4bdf  changes/themes/categories.mjs" | sha256sum -c -
+          echo "24b1a4bb72c26ef3da5c65abeedaa2e65ae42db322ce85670f65c8bec2063b8a  changes/themes/editor.css" | sha256sum -c -
           echo "7b242ef33556ffa0cec01447810bce5034c5bcdea6f979554030cdd0bea87ea3  changes/themes/selection.mjs" | sha256sum -c -
+          echo "cdae9a6d5a64b10fc6f3557a28df4e5d6585f2bdecd1ed3ce645ee3362413310  changes/themes/fields.mjs" | sha256sum -c -
+          echo "c722552a57758271a52a9e1cb36abe81cb9033a85d11949745ecf5e7c6f4e647  changes/themes/palettes.mjs" | sha256sum -c -
+          echo "5e0c01c3f500e31f55e1481f9bb8a0ada609d1a2fc84d703054c3553a48ccd9f  changes/themes/picker.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # A whole group may reuse its first commit time only if every
           # edited path and byte still matches. Leave all other inputs fresh.
@@ -474,7 +477,7 @@ jobs:
           head -20 edits.sha256 > original-edits.sha256
           stamp_verified_edits original-edits.sha256 1798540482 84eccb7ac939440a82bb64a4a007815b854543b2e1aa36ffd9e4c231242a04de
           # 5295a1d first compiled these Blink, Mojo and browser changes together.
-          sed -n '98,105p' edits.sha256 > selection-edits.sha256
+          sed -n '104,111p' edits.sha256 > selection-edits.sha256
           stamp_verified_edits selection-edits.sha256 1798785529 79b923621f12224461896b8e0bb56c4aedb074f8e68184b50b301282210cbbce
           # OHOS exposes RTLD_DI_LINKMAP without dlinfo. Use LiteRT's own
           # logging fallback. Pin the edit time after the previous compile.

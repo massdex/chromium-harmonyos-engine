@@ -165,9 +165,10 @@ const appColors = `bool AppBrowserController::SupportsBrowserTitleBar() const {
   }
   const auto& registrar = provider->registrar_unsafe();
   // Effective mode also rejects apps without a local OS installation.
+  const auto mode = registrar.GetAppEffectiveDisplayMode(app_id());
   return !registrar.IsInstalledByPolicy(app_id()) &&
          !registrar.IsSystemApp(app_id()) &&
-         registrar.GetAppEffectiveDisplayMode(app_id()) == DisplayMode::kStandalone;
+         (mode == DisplayMode::kStandalone || mode == DisplayMode::kMinimalUi);
 }
 
 ui::ColorProviderKey::InitializerSupplier*
@@ -220,7 +221,7 @@ ${includes}
     ])
 }
 
-/** Stage per-profile window colours and standalone app title bars on the pinned port. */
+/** Stage profile colours for browser and web app title bars on the pinned port. */
 export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
   patchBrowserWidget(stage)
@@ -239,7 +240,7 @@ export function patchThemeSurfaces(stage) {
   stage(controller + 'h', '57367483a44e6b0878f0f82034baf89ff821699878783a41fee0105faff3614d', [
     ['#include "base/memory/raw_ptr.h"', `#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"`],
-    [delegate, `  // Restrict both site colours and profile title bars to regular standalone apps.
+    [delegate, `  // Allow regular app frames with or without minimal navigation controls.
   bool SupportsBrowserTitleBar() const;
   ui::ColorProviderKey::InitializerSupplier* GetBrowserTitleBar();
 

@@ -6,11 +6,13 @@
 
 ### Fixed
 
+- Honour the profile theme and custom frame colour in ordinary web app windows with Back and Reload, including the option to restore site colours.
 - On a cold widget launch, check the saved profile and open the installed app directly in its current display mode. Handle system exit while Chromium is still waiting for the first app.
 - Anchor external link choosers to their browser window. Restore site colours on eligible app windows when browser colours are off. Use the chosen selection accent on light and dark pages while preserving site selection rules and accessibility settings.
 
 ### Added
 
+- Edit exact colours inside the hue picker, reuse or remove saved three-colour swatches and see local previews of installed themes.
 - Reuse installed Web Store themes, customise frame, toolbar and accent colours and let standalone web apps follow their owning profile.
 - Publish ready profiles to the web app widget. Validate the saved profile and installed app again before opening a tile.
 

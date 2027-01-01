@@ -221,7 +221,7 @@ struct ColorProviderKey {
 }
 using Key = ui::ColorProviderKey;
 using Mixer = Key::InitializerSupplier;
-enum class DisplayMode { kStandalone, kMinimalUi };
+enum class DisplayMode { kStandalone, kMinimalUi, kBrowser, kUndefined };
 struct BrowserWindowInterface {
   enum Type { TYPE_NORMAL, TYPE_POPUP, TYPE_APP, TYPE_APP_POPUP };
   Type type = TYPE_APP;
@@ -302,11 +302,21 @@ test('profile, site, override and standalone gates select the correct supplier',
     'prefs.follow = false', 'incognito = true', 'enterprise = true', 'focus = true',
     'managed = true', 'app.policy = true', 'app.system = true', 'app.installed = false',
     'app.web = false', 'app.overlay = true', 'app.tabs = true', 'app.tabbed = true',
-    'app.unframed = true', 'app.isolated = true', 'app.mode = DisplayMode::kMinimalUi',
+    'app.unframed = true', 'app.isolated = true', 'app.mode = DisplayMode::kBrowser',
+    'app.mode = DisplayMode::kUndefined',
     'app.type = BrowserWindowInterface::TYPE_APP_POPUP'
   ]
   const input = fixture + `
 static_assert(Window{}.choose() == 1);
+static_assert([] {
+  Window w{};
+  w.app.mode = DisplayMode::kMinimalUi;
+  if (w.choose() != 1) return false;
+  w.prefs.palette = 10;
+  if (w.choose() != 11) return false;
+  w.prefs.follow = false;
+  return w.choose() == 2;
+}(), "Minimal-UI apps with Back and Reload use the profile unless disabled");
 static_assert([] { Window w{}; w.prefs.palette = 10; return w.choose() == 11; }());
 static_assert([] { Window w{}; w.prefs = {false, 10};
   w.app.type = BrowserWindowInterface::TYPE_NORMAL; return w.choose() == 11; }());

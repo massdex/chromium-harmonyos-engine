@@ -1,6 +1,8 @@
 // C++20 with clang++ on a Linux host or the HarmonyOS SDK.
 // The test attaches the emitted preference methods after these in-memory APIs.
+#include <algorithm>
 #include <cstdint>
+#include <vector>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,10 +44,25 @@ struct DictValue {
     if (name == "accent") return accent;
     return {};
   }
+  constexpr DictValue Clone() const { return *this; }
+  constexpr const DictValue* GetIfDict() const { return this; }
+};
+using Value = DictValue;
+struct ListValue : public std::vector<DictValue> {
+  constexpr void Append(DictValue value) { push_back(value); }
+  template<typename Predicate>
+  constexpr size_t EraseIf(Predicate predicate) {
+    return std::erase_if(static_cast<std::vector<DictValue>&>(*this), predicate);
+  }
 };
 }  // namespace base
 
 struct Preferences {
+  base::ListValue swatches;
+  constexpr base::ListValue* FindList(std::string_view key) {
+    return key == "swatches" ? &swatches : nullptr;
+  }
+  constexpr base::ListValue* EnsureList(std::string_view key) { return FindList(key); }
   std::string key;
   base::DictValue entry;
   bool follow = true, writable = true;
