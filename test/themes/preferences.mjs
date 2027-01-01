@@ -169,11 +169,16 @@ test('explicit Default, grey, Violet and hue replace earlier overrides on the de
     [picker, 'ThemeColorPickerHandler::SetGreyDefaultColor', 'SetIsGrayscale(true)'],
     [picker, 'ThemeColorPickerHandler::SetSeedColor', 'SetUserColorAndBrowserColorVariant(seed_color, variant)'],
     [panel('_page_handler.cc'), 'CustomizeChromePageHandler::SetDefaultColor', 'UseDefaultTheme()'],
+    [files.get('chrome/browser/ui/webui/settings/appearance_handler.cc'),
+     'AppearanceHandler::HandleUseTheme', 'UseTheme(system_theme)'],
   ]
   for (const [source, method, call] of handlers) {
+    assert(source, method)
     const body = source.split('void ' + method + '(')[1].split('\n}')[0]
     assert(body.includes(call) && body.indexOf(select) > body.indexOf(call), method)
   }
+  assert.equal(panel('_page_handler.cc').split(select).length, 2,
+      'background uploads must not delete the Default palette edit')
   assert.match(picker, /SetSeedColorFromHue\(float hue\) \{\s*SetSeedColor\(HueToSkColor/)
   compile(fixture + `
 static_assert([] {

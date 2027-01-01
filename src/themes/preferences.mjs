@@ -130,6 +130,19 @@ function patchPresetChoices(stage) {
   ])
 }
 
+function patchSettingsReset(stage) {
+  const header = '#include "chrome/browser/themes/theme_service_factory.h"'
+  const apply = '  ThemeServiceFactory::GetForProfile(profile_)->UseTheme(system_theme);'
+  stage('chrome/browser/ui/webui/settings/appearance_handler.cc',
+      'be61f629b2afd796f72c29ee54ce534f2cb9fb54844ce14a884b453c762c708b', [
+    [header, include + '\n' + header],
+    [apply, apply + `
+  if (system_theme == ui::SystemTheme::kDefault) {
+  ${selectPreset}
+  }`],
+  ])
+}
+
 function patchPanel(stage) {
   const data = '  source->AddLocalizedStrings(kLocalizedStrings);'
   const imports = '#include "ui/base/webui/web_ui_util.h"'
@@ -206,4 +219,5 @@ export function patchWindowPreferences(stage) {
   patchService(stage)
   patchPanel(stage)
   patchPresetChoices(stage)
+  patchSettingsReset(stage)
 }
