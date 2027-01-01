@@ -3,14 +3,16 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const ts = createRequire(import.meta.url)('typescript')
 
-const launcher = process.argv[2] === 'launcher'
-const files = launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
+const group = process.argv[2] ?? 'shortcuts'
+if (!['widgets','launcher','shortcuts'].includes(group)) throw Error('Unexpected module')
+const launcher = group === 'launcher'
+const files = group === 'widgets' ? ['catalogue.mjs','launch.mjs'] : launcher ? ['appearance.mjs', 'choices.ts', 'profile-pin.mjs'] :
     ['edit.mjs', 'appearance.mjs', 'grid.mjs', 'install.mjs', 'settings.mjs',
      'removal.mjs', 'title-controls.mjs',
      'shortcut_appearance.ts', 'shortcut_dialog.ts', 'shortcut_dialog.html.ts']
-console.log(launcher ? '# Browser icon\n' : '# Browser shortcut editor\n')
+console.log(group === 'widgets' ? '# Web app widgets\n' : launcher ? '# Browser icon\n' : '# Browser shortcut editor\n')
 for (const name of files) {
-  const path = (launcher ? 'src/launcher/' : 'src/shortcuts/') + name
+  const path = 'src/' + group + '/' + name
   const tree = ts.createSourceFile(path, readFileSync(path, 'utf8'),
                                    ts.ScriptTarget.Latest, true)
   for (const item of tree.statements) {

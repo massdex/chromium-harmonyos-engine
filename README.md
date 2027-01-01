@@ -99,6 +99,8 @@ Test with the pinned Chromium checkout after the stable port. Pass a tree contai
 node --experimental-vm-modules test/build/check.mjs "$ported_source"
 node test/build/profile.mjs "$ported_source"
 node test/build/external-links.mjs "$ported_source"
+node test/widgets/catalogue.mjs "$ported_source"
+node test/shortcuts/index.mjs widgets | diff -u docs/widgets.md -
 node test/launcher/profile-pin.mjs "$ported_source"
 node test/shortcuts/removal.mjs "$ported_source"
 node test/shortcuts/title-controls.mjs "$ported_source"

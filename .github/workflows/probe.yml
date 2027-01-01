@@ -425,13 +425,13 @@ jobs:
           # Restore stable input times only for the immutable, pinned build.
           find src sdk-api26 toolchain-resources -path src/out -prune -o -type f -exec touch -d @1000000000 {} +
           # Apply after normalization so Ninja invalidates every edited input.
-          mkdir -p changes/build changes/shortcuts changes/launcher
-          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs; do
+          mkdir -p changes/build changes/shortcuts changes/launcher changes/widgets
+          for file in build/harden.mjs build/adapter.mjs build/window.mjs launcher/appearance.mjs launcher/choices.ts shortcuts/edit.mjs shortcuts/grid.mjs shortcuts/appearance.mjs shortcuts/install.mjs shortcuts/settings.mjs shortcuts/shortcut_appearance.ts shortcuts/shortcut_dialog.ts shortcuts/shortcut_dialog.html.ts shortcuts/shortcut_dialog.css build/external-links.mjs launcher/profile-pin.mjs shortcuts/removal.mjs shortcuts/title-controls.mjs widgets/catalogue.mjs widgets/launch.mjs; do
             curl --proto '=https' -fsSL --retry 3 --max-time 90 -o "changes/$file" \
               "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src/$file"
           done
-          echo "ca7e43c7414185a921bb5b3d32986d925d885ef85b381714fbeaff7acf78ea68  changes/build/harden.mjs" | sha256sum -c -
-          echo "0029a1ffb358d6dbe488899c501606a7f8c1b417e3b939d980cd69b899a60fca  changes/build/adapter.mjs" | sha256sum -c -
+          echo "05c16f8879fee3eb3df47f59689091f0699f54990e1d9d440f5a30f0d3b6e4df  changes/build/harden.mjs" | sha256sum -c -
+          echo "cc8e3bdee00bcabf698ad03ec3334ba3b48e882186d585eefc279eb9acc4d84c  changes/build/adapter.mjs" | sha256sum -c -
           echo "d4884648e938995ff4a29e8f0f4698a02b5428f8d9fe17313bc62c471222233b  changes/build/window.mjs" | sha256sum -c -
           echo "a98ea7add17b5f7a79086fc2828ce801e12229d84d1d6a4377a5becad9004ae9  changes/launcher/appearance.mjs" | sha256sum -c -
           echo "76dd10a3d9a9cf8c7940a86715e0ef08e54152d8aec828c44b3855228f1478ec  changes/launcher/choices.ts" | sha256sum -c -
@@ -444,10 +444,12 @@ jobs:
           echo "988db1311ce3bd01f0326092651bbc93c1db1facaeaf0e38099929d52cb5d79e  changes/shortcuts/shortcut_dialog.ts" | sha256sum -c -
           echo "8ea5d80cf95d9a0a0574bcba5233a79c6ce238eaf5f92fe603adc043eed15069  changes/shortcuts/shortcut_dialog.html.ts" | sha256sum -c -
           echo "3ba60733ac962ebe4f448e116a2cabe2408ede7a878e683d65dd26355e665d06  changes/shortcuts/shortcut_dialog.css" | sha256sum -c -
-          echo "6e8fcd82808ffecb8b87511f85a566cc20a8e10ea5a3ff247ef85eae27063c4b  changes/build/external-links.mjs" | sha256sum -c -
+          echo "7f9fe4b82cacc5f2b20d0af584f7a153d21d8eda9257453f68d5a21da4385af4  changes/build/external-links.mjs" | sha256sum -c -
           echo "90668a26965edddf33078d8f8ed0991d377be998a914eb483a69c420138820b8  changes/launcher/profile-pin.mjs" | sha256sum -c -
           echo "1f6da5a014e1cfd0493e2900d47f7854541e614742cbdf3327c1041df895bbfa  changes/shortcuts/removal.mjs" | sha256sum -c -
           echo "830ec5e075ff02e44206ad456d4b82c09c19f230b6eb783299584714f16e68a2  changes/shortcuts/title-controls.mjs" | sha256sum -c -
+          echo "d383dcc95503e33ae48c25f0ceb3199af06a63de95e74814a66b5d7a59329447  changes/widgets/catalogue.mjs" | sha256sum -c -
+          echo "dce13d04c5fe618cc83ac7fcae3101b4a511b0d6b9ab64c4087b6e9335fc2bf5  changes/widgets/launch.mjs" | sha256sum -c -
           (cd src && node ../changes/build/harden.mjs) | tee edits.sha256
           # The 628748c edit set was committed after the older checkpoint and
           # before this set's first compilation. Keep older objects dirty.

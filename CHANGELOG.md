@@ -6,6 +6,8 @@
 
 ### Added
 
+- Publish ready profiles to the web app widget. Validate the saved profile and installed app again before opening a tile.
+
 - Route external links to a chosen regular profile and eligible web app. Support desktop shortcuts for profiles.
 - Show the local app name on removal and request cleanup of that profile’s shortcut after uninstall.
 - Customise compact web app controls and mix the browser icon colours using packaged resources.

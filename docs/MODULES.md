@@ -7,3 +7,4 @@
 | Check the pinned engine and checkpoint against current release data | src/build | [freshness.mjs](freshness.md) | Node, public release data | build | test/build |
 | Create browser profile shortcuts and select the app-wide browser icon | src/launcher | [Appearance settings and picker](launcher.md) | Settings WebUI and the OHOS adapter | launcher | test/launcher, test/build |
 | Edit PWA names and artwork, customise navigation controls and manage desktop pins | src/shortcuts | [Apps, App settings, dialog host and appearance](shortcuts.md) | Chromium WebUI, Mojo, WebDialogs and the OHOS web app adapter | shortcuts | test/shortcuts, test/build |
+| Publish each regular profile’s installed apps and open verified widget targets | src/widgets | [Catalogue and app launch](widgets.md) | Chromium profile and app registries, OHOS adapter and shared profile loader | widgets | test/widgets, test/build/external-links.mjs |

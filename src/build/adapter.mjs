@@ -34,6 +34,8 @@ export function patchAdapter(stage) {
                     std::function<void(bool)> reply);
 
   void LinkUnavailable();
+  void WidgetUnavailable();
+  void PublishWebApps(const std::string& snapshot);
 
   void LauncherIcon(const std::string& name,
                     std::function<void(std::string)> reply);
@@ -92,11 +94,30 @@ void WebAppAdapter::RemoveAppPin(
                    std::move(reply));
 }
 
-void WebAppAdapter::LinkUnavailable() {
-  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.LinkUnavailable");
+void WebAppAdapter::PublishWebApps(const std::string& snapshot) {
+  auto* func = ohos::adapter::GetJSFunction("WebAppAdapter.PublishWebApps");
+  if (func) {
+    func->InvokeAsync<void>(snapshot);
+  }
+}
+
+namespace {
+
+void NotifyUnavailable(const char* method) {
+  auto* func = ohos::adapter::GetJSFunction(method);
   if (func) {
     func->InvokeAsync<void>();
   }
+}
+
+}  // namespace
+
+void WebAppAdapter::WidgetUnavailable() {
+  NotifyUnavailable("WebAppAdapter.WidgetUnavailable");
+}
+
+void WebAppAdapter::LinkUnavailable() {
+  NotifyUnavailable("WebAppAdapter.LinkUnavailable");
 }
 
 void WebAppAdapter::LauncherIcon(

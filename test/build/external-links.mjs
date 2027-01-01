@@ -41,13 +41,13 @@ test('only the external tag admits a validated URL, independently of file and co
   assert.match(entry, /link\.SchemeIsHTTPOrHTTPS\(\) && !link\.has_username\(\) &&\s*!link\.has_password\(\)/)
   assert(entry.replace(/\s+/g, ' ').includes(
     'if (content::GetUIThreadTaskRunner({})->PostTask( FROM_HERE, ' +
-    'base::BindOnce(&ExternalLinkRequest::Start, std::move(request)))) { ' +
+    'base::BindOnce(&DesktopLaunchRequest::Start, std::move(request)))) { ' +
     'result->ret_code = 0;'))
-  assert.match(entry, /ExternalLinkRequest::Start[\s\S]+break;[\s\S]+!file[\s\S]+FilePathToFileURL/)
+  assert.match(entry, /DesktopLaunchRequest::Start[\s\S]+break;[\s\S]+!file[\s\S]+FilePathToFileURL/)
   assert.match(entry, /GetOriginalProfile\(\)/)
 })
 
-const route = source.slice(source.indexOf('class ExternalLinkRequest'),
+const route = source.slice(source.indexOf('class DesktopLaunchRequest'),
   source.indexOf('void ProcessSingletonNotificationCallbackImpl('))
 
 test('a queued request can load and navigate without its source window', () => {
@@ -86,7 +86,7 @@ test('only involuntary teardown can re-present the same unresolved choice', () =
     route.indexOf('static bool Eligible('))
   assert.match(choice, /if \(!content::GetUIThreadTaskRunner\(\{\}\)->PostTask[\s\S]+LOG\(ERROR\) << kPostFailed;/)
   assert(choice.replace(/\s+/g, ' ').includes(
-    'if (pending->data) { PostChoice(base::BindOnce(&ExternalLinkRequest::Choose, ' +
+    'if (pending->data) { PostChoice(base::BindOnce(&DesktopLaunchRequest::Choose, ' +
     'this, std::move(label), std::move(items), std::move(pending->data)))'))
   assert.match(choice, /auto cancel = .*state->data\.Reset\(\);/)
   assert.match(choice, /AddCancelButton\(base::BindOnce\(cancel, pending\)\)/)
@@ -114,4 +114,27 @@ test('origin, cancellation and explicit tab choice survive app discovery and lau
   assert.match(route, /apps\.empty\(\)[\s\S]+OpenTab\(\)[\s\S]+Choose\(kOpenWith/)
   assert.match(route, /profile_\.get\(\), url_,\s*ui::PAGE_TRANSITION_AUTO_TOPLEVEL/)
   assert.match(route, /Apps\(\*provider\)\.contains\(id\)[\s\S]+params\.override_url = url_;[\s\S]+LaunchAppWithCustomParams/)
+})
+
+test('only an exact app command can select a tile before other window routes', () => {
+  const entry = source.slice(source.indexOf('// A card is independent'),
+    source.indexOf('auto* window = GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser()'))
+  assert.match(entry, /kNewWindow &&\s*param.user_data.starts_with\("widget:"\)/)
+  assert.match(entry, /param.is_webapp && param.url.size\(\) == 32 &&[\s\S]+find_first_not_of\("abcdefghijklmnop"\)/)
+  assert.match(entry, /StartWidget\(param.user_data.substr\(sizeof\("widget:"\) - 1\)\);[\s\S]*break;/)
+  assert.doesNotMatch(entry, /CommandLine|Navigate|GetLastActive|GURL/)
+})
+
+test('missing tile, saved profile or provider cannot degrade to another profile, URL or link chooser', () => {
+  const start = route.slice(route.indexOf('void StartWidget('),route.indexOf('void Start()'))
+  assert.match(start, /GetDesktopPinEntry[\s\S]+PostTaskAndReplyWithResult[\s\S]+HasSavedProfile/)
+  assert.match(route, /void CheckedWidget[\s\S]*!present[\s\S]*Unavailable\(\);\s*return;[\s\S]*Load\(\{path\}, 0\)/)
+  assert.match(route, /if \(!provider\) \{\s*if \(!widget_app_.empty\(\)\) \{\s*Unavailable\(\);\s*return;/)
+  assert.match(route, /Destinations\(\)[\s\S]+OpenWidget\(\*provider\);\s*return;\s*\}\s*auto apps = Apps/)
+  assert.match(route, /void Unavailable\(\)[\s\S]+WidgetUnavailable\(\);[\s\S]*?return;/)
+  const open = route.slice(route.indexOf('void OpenWidget('),route.indexOf('void Destinations()'))
+  assert.match(open, /CanEditShortcut\(profile_\.get\(\), widget_app_\)[\s\S]+Unavailable\(\);\s*return;/)
+  assert.match(open, /AppMatches[\s\S]*OpensInDedicatedWindow[\s\S]+kLaunchContainerWindow[\s\S]+kLaunchContainerTab/)
+  assert.match(open, /Launch\(provider, std::move\(params\)\)/)
+  assert.doesNotMatch(open, /Choose\(|OpenTab\(|override_url\s*=|CommandLine|GetOriginalProfile/)
 })

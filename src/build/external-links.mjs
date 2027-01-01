@@ -1,4 +1,6 @@
 // Node 22+ on the pinned OHOS port. Stage after desktop windows and profile pins.
+import {widgetLaunch} from '../widgets/launch.mjs'
+
 const command = 'chrome/browser/ui/ohos/execute_command_singleton.cc'
 const digest = 'ac09ce872080f40a7454166d4a3ad00d8f6805221c40fa7d3c0e9289a30c553c'
 
@@ -7,6 +9,7 @@ const includes = `#include "base/functional/callback_helpers.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
+#include "chrome/browser/web_applications/os_integration/web_app_shortcut_ohos.h"
 #include "chrome/browser/web_applications/web_app_command_scheduler.h"
 #include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
@@ -33,13 +36,14 @@ constexpr char kNoManager[] = "External link profile manager unavailable";
 constexpr char kNoHost[] = "No browser window for external link dialog";
 constexpr char kPostFailed[] = "Could not queue external link choice";
 
-// The source is only a preferred dialog parent. The request owns the URL
-// and the selected profile independently of any browser window.
-class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
+// Both desktop links and tiles use a verified profile and its ready app registry.
+// Only link choices need a dialog parent. A tile cannot fall back to a URL.
+class DesktopLaunchRequest : public base::RefCounted<DesktopLaunchRequest> {
  public:
-  ExternalLinkRequest(base::WeakPtr<BrowserWindowInterface> source, GURL url)
+  DesktopLaunchRequest(base::WeakPtr<BrowserWindowInterface> source, GURL url)
       : source_(std::move(source)), url_(std::move(url)) {}
 
+${widgetLaunch.start}
   void Start() {
     auto* manager = Manager();
     if (!manager) {
@@ -63,17 +67,17 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
       Load(paths, 0);
     } else {
       Choose(kChooseProfile, std::move(labels),
-             base::BindOnce(&ExternalLinkRequest::Load, this,
+             base::BindOnce(&DesktopLaunchRequest::Load, this,
                             std::move(paths)));
     }
   }
 
  private:
-  friend class base::RefCounted<ExternalLinkRequest>;
+  friend class base::RefCounted<DesktopLaunchRequest>;
   using Items = std::vector<ui::SimpleComboboxModel::Item>;
   using Choice = base::OnceCallback<void(size_t)>;
   using Pending = scoped_refptr<base::RefCountedData<Choice>>;
-  ~ExternalLinkRequest() = default;
+  ~DesktopLaunchRequest() = default;
 
   static ProfileManager* Manager() {
     if (!g_browser_process || g_browser_process->IsShuttingDown() ||
@@ -136,6 +140,12 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
   }
 
   void Unavailable() {
+    if (!widget_app_.empty()) {
+      if (Manager()) {
+        ohos::adapter::WebAppAdapter::GetInstance().WidgetUnavailable();
+      }
+      return;
+    }
     ui::DialogModel::Builder builder;
     builder.SetTitle(kUnavailable).AddOkButton(base::DoNothing());
     Show(builder);
@@ -156,7 +166,7 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
     // Only destruction without a user action leaves a pending choice. Keep
     // the original labels paired with the same profile paths or app IDs.
     if (pending->data) {
-      PostChoice(base::BindOnce(&ExternalLinkRequest::Choose, this,
+      PostChoice(base::BindOnce(&DesktopLaunchRequest::Choose, this,
                                 std::move(label), std::move(items),
                                 std::move(pending->data)));
     }
@@ -181,7 +191,7 @@ class ExternalLinkRequest : public base::RefCounted<ExternalLinkRequest> {
             },
             base::Unretained(builder.model()), pending))
         .SetDialogDestroyingCallback(base::BindOnce(
-            &ExternalLinkRequest::OnDialogDestroyed, this, pending,
+            &DesktopLaunchRequest::OnDialogDestroyed, this, pending,
             std::move(label), std::move(items)))
         .OverrideDefaultButton(ui::mojom::DialogButton::kNone);
     Show(builder);
@@ -207,7 +217,7 @@ const profiles = `
     path_ = paths[index];
     manager->LoadProfileByPath(
         path_, /*incognito=*/false,
-        base::BindOnce(&ExternalLinkRequest::Loaded, this));
+        base::BindOnce(&DesktopLaunchRequest::Loaded, this));
   }
 
   bool Current(Profile* profile) const {
@@ -232,11 +242,15 @@ const profiles = `
     Manager()->ClearFirstBrowserWindowKeepAlive(profile);
     auto* provider = web_app::WebAppProvider::GetForWebApps(profile);
     if (!provider) {
+      if (!widget_app_.empty()) {
+        Unavailable();
+        return;
+      }
       OpenTab();
       return;
     }
     provider->on_registry_ready().Post(
-        FROM_HERE, base::BindOnce(&ExternalLinkRequest::Destinations, this));
+        FROM_HERE, base::BindOnce(&DesktopLaunchRequest::Destinations, this));
   }
 `
 
@@ -264,10 +278,15 @@ const destinations = `
     return apps;
   }
 
+${widgetLaunch.methods}
   void Destinations() {
     auto* provider = Provider();
     if (!provider) {
       Unavailable();
+      return;
+    }
+    if (!widget_app_.empty()) {
+      OpenWidget(*provider);
       return;
     }
     auto apps = Apps(*provider);
@@ -285,7 +304,7 @@ const destinations = `
     Choose(kOpenWith + std::u16string(u" — ") +
                profile_->GetPath().BaseName().LossyDisplayName(),
            std::move(labels),
-           base::BindOnce(&ExternalLinkRequest::Open, this, std::move(ids)));
+           base::BindOnce(&DesktopLaunchRequest::Open, this, std::move(ids)));
   }
 
   void OpenTab() {
@@ -321,9 +340,13 @@ const destinations = `
         id, apps::LaunchContainer::kLaunchContainerWindow,
         WindowOpenDisposition::kNewWindow, apps::LaunchSource::kFromOtherApp);
     params.override_url = url_;
-    provider->scheduler().LaunchAppWithCustomParams(
+    Launch(*provider, std::move(params));
+  }
+
+  void Launch(web_app::WebAppProvider& provider, apps::AppLaunchParams params) {
+    provider.scheduler().LaunchAppWithCustomParams(
         std::move(params),
-        base::BindOnce(&ExternalLinkRequest::Launched, this));
+        base::BindOnce(&DesktopLaunchRequest::Launched, this));
   }
 
   void Launched(base::WeakPtr<BrowserWindowInterface> window,
@@ -336,6 +359,7 @@ const destinations = `
 
   const base::WeakPtr<BrowserWindowInterface> source_;
   const GURL url_;
+  const webapps::AppId widget_app_;
   base::FilePath path_;
   base::WeakPtr<Profile> profile_;
   std::unique_ptr<ScopedProfileKeepAlive> keep_alive_;
@@ -351,10 +375,10 @@ const admission = `          if (split != std::string::npos &&
             if (source && !param.is_webapp && link.is_valid() &&
                 link.SchemeIsHTTPOrHTTPS() && !link.has_username() &&
                 !link.has_password()) {
-              auto request = base::MakeRefCounted<ExternalLinkRequest>(
+              auto request = base::MakeRefCounted<DesktopLaunchRequest>(
                   source->GetWeakPtr(), link);
               if (content::GetUIThreadTaskRunner({})->PostTask(
-                      FROM_HERE, base::BindOnce(&ExternalLinkRequest::Start,
+                      FROM_HERE, base::BindOnce(&DesktopLaunchRequest::Start,
                                                 std::move(request)))) {
                 result->ret_code = 0;
               }
@@ -363,10 +387,11 @@ const admission = `          if (split != std::string::npos &&
           }
 `
 
-/** Extend the desktop URL command without changing file or continuation routing. */
+/** Route links and widget apps through one desktop profile loader without changing file or continuation routing. */
 export function patchExternalLinks(stage) {
   const header = '#include "url/gurl.h"'
   const callback = 'void ProcessSingletonNotificationCallbackImpl('
+  const active = '      auto* window = GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser();'
   const reject = '          if (split != std::string::npos && !file) {'
   // Match the adapter declaration even when added headers expose another CommandResult.
   const result = 'std::shared_ptr<ohos::adapter::CommandResult> result'
@@ -382,6 +407,7 @@ export function patchExternalLinks(stage) {
                  std::shared_ptr<CommandResult> result`,
      `const CommandParameter param,
                  ${result}`],
+    [active, widgetLaunch.admission + active],
     [reject, admission + reject]
   ])
 }
