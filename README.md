@@ -30,12 +30,24 @@ Only dispatch trusted revisions. By default the job ends after the reference tes
 
 The job verifies the transfer before extraction, imports 26.0.0.105 and runs the port's Chrome configuration. Ninja uses four jobs for up to 4.5 hours, shortened to reserve 40 minutes from the job budget for checkpoint handling, with a sampled 16 GB disk reserve. A failed or interrupted compile stays failed. Inspect the build status and cache save before resuming on the identical commit with a fresh delivery. The overall job limit can end the attempt early.
 
-The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 53202278305 only when changes to compiler inputs occur after timestamp normalization. The preset selection, preference and layout changes rebuild their affected inputs. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
+The encrypted cache includes out/OHOS except the vendor header, with a 9.6 GB checkpoint ceiling. Restore requires a matching SDK digest and successful GPG decryption. The commit must match unless OHOS_RESUME_COMMIT equals the reviewed destination SHA. This permits fallback to run 53208902082 only when changes to compiler inputs occur after timestamp normalization. The theme service, browser window, WebUI and DevTools changes rebuild their affected inputs. Clear the variable after restore. No Chromium 158 cache is eligible. Pinned input times are normalized for incremental builds. Cache eviction can force a clean build. A successful compile requires the ARM64 engine library and records its SHA-256. The job publishes no release.
 
-The delivery is a gzip tar rooted at sdk/default, capped at 160 MiB compressed. Supply only sdk-pkg.json, hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h and the following entries within openharmony/native using SDK 26.0.0.105.
+The SDK input is a gzip tar rooted at `sdk/default`, capped at 160 MiB compressed. For the current checkpoint use SDK 26.0.0.105 and Toybox tar. Run this command from that directory and pipe stdout directly into the encrypted delivery step. Preserve file order, timestamps, permissions and owners. Confirm the archive matches `82a16d0a534486569927743981cff161e68f65876315e8ab38ca848da01b862a` before dispatch.
 
-- sysroot, build, llvm/lib/clang/15.0.4/lib/aarch64-linux-ohos and llvm/lib/aarch64-linux-ohos
-- oh-uni-package.json, compatible_config.json, nativeapi_syscap_config.json, ndk_system_capability.json and NOTICE.txt
+```sh
+tar -czf - \
+  sdk-pkg.json \
+  openharmony/native/build \
+  openharmony/native/sysroot \
+  openharmony/native/llvm/lib/clang/15.0.4/lib/aarch64-linux-ohos \
+  openharmony/native/llvm/lib/aarch64-linux-ohos \
+  openharmony/native/oh-uni-package.json \
+  openharmony/native/compatible_config.json \
+  openharmony/native/nativeapi_syscap_config.json \
+  openharmony/native/ndk_system_capability.json \
+  openharmony/native/NOTICE.txt \
+  hms/native/sysroot/usr/include/OnlineAuthenticationKit/fido2_api.h
+```
 
 The OHOS input method needs the generated accessibility feature header. Ninja builds that header first, then attempts the engine with up to twelve failures before stopping. The checkpoint uses POSIX tar to preserve subsecond modification times.
 
@@ -89,6 +101,8 @@ Under **Customize Chromium → Appearance → Change theme**, **Installed themes
 
 Open the **eyedropper** beside the colour swatches. The hue slider changes the base theme. To keep that theme, enter six hex digits or RGB values for each of the frame, toolbar with active tab, and accent. **Apply** saves a three-part swatch in this profile and sets the current theme’s colours. Selecting a built-in colour restores that preset, even if an older version left custom colours attached to it. **Settings → Appearance → Reset to default** also restores the built-in Default colours. You can still select the saved swatch again. The × removes the swatch and its matching overrides in this profile. A theme that used those colours returns to its own colours. **Reset colours** restores the underlying theme and keeps your saved swatches. The browser chooses contrasting labels and may adjust a focus outline to keep it visible. To use the accent for the default text selection in tabs and web apps, tick **Use accent for selected text on pages** and apply. This starts off for each theme. Sites can use their own colours and may be able to detect the default colour you choose.
 
+Chromium uses your accent for controls, panels and Developer Tools when it follows the browser theme. When you pick an almost grey accent, Chromium softens the tint on panels and controls. The built-in palette colours retain their usual strength.
+
 **Use browser theme in web apps** starts on for ordinary web app windows, including those with Back and Reload. Turn it off to use the site's title-bar colour. The window keeps the site's content background and security indicators. Private, managed, high-contrast, overlay and system windows retain their own rules. The local choices do not change other devices or the device-wide launcher icon.
 
 ## Web app shortcut editor
@@ -107,7 +121,7 @@ Test with the pinned Chromium checkout after the stable port. Pass a tree contai
 node --experimental-vm-modules test/build/check.mjs "$ported_source"
 node test/build/profile.mjs "$ported_source"
 node test/build/external-links.mjs "$ported_source"
-for feature in library preferences editor surfaces; do
+for feature in library preferences editor surfaces controls; do
   node "test/themes/$feature.mjs" "$ported_source"
 done
 node test/shortcuts/index.mjs themes | diff -u docs/themes.md -

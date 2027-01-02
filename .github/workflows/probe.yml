@@ -403,7 +403,7 @@ jobs:
           key: objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             objects-${{ github.sha }}-${{ steps.native.outputs.digest }}-
-            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-eb67ac2459517e7122303dccc03885fba0246d8c-{0}-53202278305-1', steps.native.outputs.digest) || '' }}
+            ${{ github.sha == vars.OHOS_RESUME_COMMIT && format('objects-b568082e6c318b54905a64ab2c023e148148c85a-{0}-53208902082-1', steps.native.outputs.digest) || '' }}
       - name: Recover verified intermediates
         if: steps.resume.outputs.cache-matched-key != ''
         env:
@@ -453,8 +453,8 @@ jobs:
           echo "fa316dd33e96ff5d8400863af89496b10fc981fe60680435232d59123b01158e  changes/themes/library.mjs" | sha256sum -c -
           echo "da87502ff103432ac2c342a834e34597e683635724b1013b609961311cb38dbe  changes/themes/preferences.mjs" | sha256sum -c -
           echo "361a59b010c6b8db35a2c5c27801d3edcb0dfbd94a4e389741149084bda39536  changes/themes/editor.mjs" | sha256sum -c -
-          echo "b05a8f3cd53fdb459155e8e4428f0e317f38b472dfabaf68e46e3ecd68ee4c78  changes/themes/surfaces.mjs" | sha256sum -c -
-          echo "0eff1521731459deefecbb8cafa2d4517ed1cffba80b7a1513a29f821cbfd024  changes/themes/controls.mjs" | sha256sum -c -
+          echo "0c2f7d111a0e14c1d9267f16d6b6d85a51238bb535f4c1f59e9a40e3e056afed  changes/themes/surfaces.mjs" | sha256sum -c -
+          echo "85932629bf1b0c3b20d71edbecc2ac9cb2dc155906a78e2fa44451580626ff0c  changes/themes/controls.mjs" | sha256sum -c -
           echo "a55320cab71a072aa5320d07a7648c25d4e1fccb0ba3b209b44f96cdfe2ee657  changes/themes/ohos_appearance.h" | sha256sum -c -
           echo "152dae0989ab1d7f2eb9112b661505a05298c6cc6267877ba69c7e03e2ee4bdf  changes/themes/categories.mjs" | sha256sum -c -
           echo "b7ae6f5b64a04e3615b26a80cdac7474ab8d17b017613f1e64bae17b56d054ec  changes/themes/editor.css" | sha256sum -c -

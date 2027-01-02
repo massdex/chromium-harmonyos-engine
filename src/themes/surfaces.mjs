@@ -4,8 +4,8 @@ import {patchPaletteProvider} from './controls.mjs'
 
 const windowKey = `  auto* app_controller = web_app::AppBrowserController::From(browser);
   const bool allow_profile_colors =
-      !IsIncognitoBrowser() && !IsEnterpriseIsolatedModeBrowser() &&
-      !user_color_override().has_value() && theme_service->AllowsProfileColors(key);
+      !user_color_override().has_value() &&
+      theme_service->AllowsProfileColors(key, profile);
   ui::ColorProviderKey::InitializerSupplier* title_bar = nullptr;
   if (allow_profile_colors && app_controller &&
       ohos_appearance::FollowProfile(profile)) {
@@ -14,7 +14,7 @@ const windowKey = `  auto* app_controller = web_app::AppBrowserController::From(
   const bool use_profile_colors =
       allow_profile_colors &&
       (title_bar || (!app_controller && IsProfileWindow(browser->GetType())));
-  key = theme_service->GetColorProviderKey(key, profile, use_profile_colors);
+  key = theme_service->BuildColorProviderKey(key, profile, use_profile_colors);
   if (!use_profile_colors) {
     key.custom_theme = GetCustomTheme();
   }`
@@ -89,6 +89,39 @@ void AppBrowserController::BrowserTitleBar::AddColorMixers(
 
 `
 
+// The baseline marker changes DevTools surfaces independently of the RGB
+// variables. Use the same profile decision for host config, live updates,
+// ordinary CSS requests and the stylesheet supplied before attachment.
+function patchColorSource(stage) {
+  stage('chrome/browser/devtools/devtools_ui_bindings.cc',
+    '467a883bcbd514c50170fc31dc260f1c0676a4fe933021e3169a2a8a6124e35e', [
+      ['      if (theme_service->GetIsGrayscale()) {',
+       `      const auto color_source = theme_service->GetWebUIColorSource(profile);
+      if (color_source == ui::ColorProviderKey::UserColorSource::kGrayscale) {`],
+      ['      if (theme_service->GetIsBaseline()) {',
+       '      if (color_source == ui::ColorProviderKey::UserColorSource::kBaseline) {']
+    ])
+  stage('chrome/browser/ui/webui/theme_source.cc',
+    'ac51ea1a04fb3c83bfc44e6f31b6836098d67f33804f37216f2eb5ac49411cb4', [
+      [`    is_grayscale = theme_service->GetIsGrayscale();
+    is_baseline = theme_service->GetIsBaseline();`,
+       `    const auto color_source = theme_service->GetWebUIColorSource(profile);
+    is_grayscale = color_source == ui::ColorProviderKey::UserColorSource::kGrayscale;
+    is_baseline = color_source == ui::ColorProviderKey::UserColorSource::kBaseline;`]
+    ])
+  stage('chrome/browser/ui/webui/theme_colors_source_manager.cc',
+    '39d6fcfa4e65653dd1a4a49619665e47717a1f5f6a6d083348120128e748f5a2', [
+      [`  std::optional<std::string> css_content = ThemeSource::GenerateColorsCss(
+      color_provider, theme_url, theme_service->GetIsGrayscale(),
+      theme_service->GetIsBaseline());`,
+       `  const auto color_source = theme_service->GetWebUIColorSource(profile_);
+  std::optional<std::string> css_content = ThemeSource::GenerateColorsCss(
+      color_provider, theme_url,
+      color_source == ui::ColorProviderKey::UserColorSource::kGrayscale,
+      color_source == ui::ColorProviderKey::UserColorSource::kBaseline);`]
+    ])
+}
+
 function patchBrowserWidget(stage) {
   const includes = '#include "chrome/browser/themes/custom_theme_supplier.h"'
   const parent = 'bool IsUsingLinuxSystemTheme(Profile* profile) {'
@@ -110,6 +143,7 @@ function patchBrowserWidget(stage) {
 export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
   patchPaletteProvider(stage)
+  patchColorSource(stage)
   patchBrowserWidget(stage)
   // Keep the site's own supplier ready when the user switches back. The
   // profile mixer wins only when explicitly selected by the widget above.

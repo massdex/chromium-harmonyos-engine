@@ -2,22 +2,32 @@
 // The library and preferences patches supply the user data and palette headers.
 const browserColors = `using ohos_appearance::PaletteForeground;
 
-void AddWindowTones(ui::ColorMixer& mixer, SkColor accent) {
-  // Tonal Spot assigns colour even to grey seeds. Scale only the generated
-  // reference tones by RGB chroma. HSL saturation alone is 100% for #000001.
+unsigned ChannelSpan(SkColor color) {
   const auto [low, high] = std::minmax(
-      {SkColorGetR(accent), SkColorGetG(accent), SkColorGetB(accent)});
-  // Fade only over the lowest 10% of the 8-bit channel range. Past that,
-  // keep Chromium's normal tones even for very pale or dark accents.
-  constexpr double kNeutralRange = 0.10 * 255;
-  const auto span = high - low;
-  if (span >= kNeutralRange) {
+      {SkColorGetR(color), SkColorGetG(color), SkColorGetB(color)});
+  return high - low;
+}
+
+void AddWindowTones(ui::ColorMixer& mixer, SkColor accent) {
+  // Tonal Spot colours even grey seeds. Fade linearly from grey to the
+  // faintest non-grey seed in Chrome's picker. This is the widest fade
+  // that preserves every coloured preset. HSL saturation alone would treat
+  // #000001 as fully saturated.
+  unsigned full_span = std::numeric_limits<uint8_t>::max();
+  for (const auto& preset : kDynamicCustomizeChromeColors) {
+    const unsigned spread = ChannelSpan(preset.color);
+    if (spread) {
+      full_span = std::min(full_span, spread);
+    }
+  }
+  const unsigned span = ChannelSpan(accent);
+  if (span >= full_span) {
     return;
   }
   // HSLShift scales saturation by twice the shift up to 0.5. The error
   // family sits between these two ranges and keeps its original colours.
   const auto tint = ui::HSLShift(ui::FromTransformInput(),
-                                 {-1, 0.5 * (span / kNeutralRange), -1});
+                                 {-1, 0.5 * span / full_span, -1});
   for (ui::ColorId id = ui::kColorRefPrimary0; id <= ui::kColorRefTertiary100;
        ++id) {
     mixer[id] = tint;
@@ -163,18 +173,43 @@ const applyPalette = `void ApplyWindowPalette(Profile* profile, ui::ColorProvide
 
 `
 
-const eligible = `bool ThemeService::AllowsProfileColors(const ui::ColorProviderKey& key) const {
-  return !UsingPolicyTheme() &&
+// Editable owns policy, profile type and preference restrictions for both
+// GetPalette and FollowProfile. The shared service must also distinguish the
+// actual requesting profile from its original, and honour native overrides.
+const eligible = `bool ThemeService::AllowsProfileColors(
+    const ui::ColorProviderKey& key,
+    const Profile* profile) const {
+  return profile && profile == profile_.get() &&
+         !profile->IsEnterpriseIsolatedModeProfile() &&
          key.contrast_mode == ui::ColorProviderKey::ContrastMode::kNormal &&
          key.forced_colors == ui::ColorProviderKey::ForcedColors::kNone;
 }
 
+ui::ColorProviderKey::UserColorSource ThemeService::GetWebUIColorSource(
+    const Profile* profile) const {
+  using Source = ui::ColorProviderKey::UserColorSource;
+  const bool grayscale = GetIsGrayscale();
+  if (!grayscale && !GetIsBaseline()) {
+    return Source::kAccent;
+  }
+  const auto key = ui::NativeTheme::GetInstanceForNativeUi()
+                       ->GetColorProviderKey(nullptr);
+  if (AllowsProfileColors(key, profile) && ohos_appearance::GetPalette(profile_)) {
+    return Source::kAccent;
+  }
+  return grayscale ? Source::kGrayscale : Source::kBaseline;
+}
+
 `
 
-// The private two-argument call is used before WebUI has a window. A widget
-// with a site theme or its own colour override explicitly opts out.
-const finishKey = `  if (use_profile_palette && profile == profile_.get() && !is_incognito &&
-      !is_isolated && AllowsProfileColors(key)) {
+const earlyKey = `) const {
+  return BuildColorProviderKey(base_key, profile,
+                               AllowsProfileColors(base_key, profile));
+}
+
+`
+
+const finishKey = `  if (use_profile_palette) {
     ApplyWindowPalette(profile_, key);
   }
   return key;`
@@ -190,15 +225,24 @@ export function patchPaletteProvider(stage) {
   const provider = 'class DefaultThemeProviderDelegate : public BrowserThemeProviderDelegate {'
   stage('chrome/browser/themes/theme_service.h',
     'f2b4c877ec2d564e7860414cfa9577af72119c5e5b475b777fcc91a634a5633c', [
-      [declaration, `  // Window-specific overrides can opt out. Early UI has no widget yet.
-  ui::ColorProviderKey GetColorProviderKey(
+      ['  virtual bool GetIsBaseline() const;', `  virtual bool GetIsBaseline() const;
+  // Report the effective source for WebUI without changing preset identity.
+  ui::ColorProviderKey::UserColorSource GetWebUIColorSource(
+      const Profile* profile) const;`],
+      [declaration, declaration + `
+  bool AllowsProfileColors(const ui::ColorProviderKey& key,
+                           const Profile* profile) const;
+  ui::ColorProviderKey BuildColorProviderKey(
       const ui::ColorProviderKey& base_key,
       const Profile* profile,
-      bool use_profile_palette = true) const;
-  bool AllowsProfileColors(const ui::ColorProviderKey& key) const;`]
+      bool use_profile_palette) const;`]
     ])
   stage('chrome/browser/themes/theme_service.cc',
     '2d41d376ca42817cb8638c48062dbb8104b66d2e90784dd3ac5e69bf82b394d8', [
+      ['#include <algorithm>', '#include <algorithm>\n#include <cstdint>\n#include <limits>'],
+      ['#include "chrome/browser/ui/color/chrome_color_id.h"',
+       '#include "chrome/browser/ui/color/chrome_color_id.h"\n' +
+       '#include "chrome/browser/ui/webui/cr_components/theme_color_picker/customize_chrome_colors.h"'],
       ['#include "ui/color/color_id.h"', `#include "ui/color/color_id.h"
 #include "ui/color/color_mixer.h"
 #include "ui/color/color_recipe.h"
@@ -207,7 +251,9 @@ export function patchPaletteProvider(stage) {
 #include "ui/gfx/color_utils.h"`],
       [provider, browserColors + supplier + applyPalette + provider],
       [signature + ') const {',
-       eligible + signature + ',\n    bool use_profile_palette) const {'],
+       eligible + signature + earlyKey +
+       signature.replace('GetColorProviderKey', 'BuildColorProviderKey') +
+       ',\n    bool use_profile_palette) const {'],
       ['  return key;', finishKey]
     ])
 }

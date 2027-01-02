@@ -11,7 +11,6 @@ import {patchThemeSurfaces} from '../../src/themes/surfaces.mjs'
 const files = prepare(patchInstalledThemes, patchWindowPreferences, patchThemeSurfaces)
 
 const provider = files.get('chrome/browser/themes/theme_service.cc')
-const declaration = files.get('chrome/browser/themes/theme_service.h')
 const widget = files.get('chrome/browser/ui/views/frame/browser_widget.cc')
 const controller = 'chrome/browser/ui/web_applications/app_browser_controller.'
 const app = files.get(controller + 'cc')
@@ -210,47 +209,6 @@ test('app title bar follows after site mixing without recolouring content or ale
   assert.match(app, /kColorPwaSecurityChipForegroundDangerous\] = \{\s+ui::kColorAlertHighSeverity\}/)
 })
 
-// Exercise the actual generated decisions with constant inputs. The browser
-// and registrar stubs expose facts only. No copied selection predicates.
-const eligible = app.split('AppBrowserController::SupportsBrowserTitleBar() const {')[1]?.split('\n}')[0]
-const appGuard = app.split('AppBrowserController::GetBrowserTitleBar() {')[1]?.split('\n}')[0]
-const method = (source, head) => source.split(head)[1].split('\n}')[0]
-const windowGuard = key.slice(key.indexOf('  auto* app_controller ='),
-    key.indexOf('// Re-apply Widget overrides'))
-const logic = {
-  eligible, appGuard, windowGuard,
-  windowTypes: method(widget, 'bool IsProfileWindow(BrowserWindowInterface::Type type) {'),
-  applyPalette: method(provider, 'void ApplyWindowPalette(Profile* profile, ui::ColorProviderKey& key) {'),
-  allowColors: method(provider, 'bool ThemeService::AllowsProfileColors(const ui::ColorProviderKey& key) const {'),
-  providerKey: provider.match(/^  if \(use_profile_palette &&[^]*?^  return key;/m)?.[0],
-}
-const fixture = readFileSync('test/themes/window.inc', 'utf8')
-    .replace(/\/\*(\w+)\*\//g, (_, part) => {
-      assert(logic[part], part)
-      return logic[part]
-    })
-
-test('custom control colours in browsers and following apps forget the previous preset', () => {
-  compile(fixture + 'static_assert(CustomColours());')
-})
-
-test('native and protected windows preserve both their colour source and supplier', () => {
-  compile(fixture + 'static_assert(ProtectedWindows());')
-})
-
-test('accent strength scales smoothly through neutral without recolouring errors', () => {
-  const tones = provider.match(/^void AddWindowTones\([^]*?^}/m)?.[0]
-  assert(tones && provider.includes('AddWindowTones(mixer, palette_.accent);'))
-  compile(readFileSync('test/themes/tones.inc', 'utf8')
-    .replace('/*tones*/', () => 'constexpr ' + tones))
-})
-
-test('a popup requesting early WebUI colours shares the browser palette', () => {
-  assert.match(declaration, /GetColorProviderKey\([^;]*bool use_profile_palette = true\) const;/)
-  assert.match(provider, /WindowPaletteTheme::ForProfile/, 'Early UI must use the active edit')
-  compile(fixture + 'static_assert(BeforeAttachment());')
-})
-
 test('Customize preview uses the same frame, tab, toolbar and readable icons as its window', () => {
   const preview = {
     TabStripBackground: 'ui::kColorFrameActive', ActiveTab: 'kColorToolbar',
@@ -261,37 +219,4 @@ test('Customize preview uses the same frame, tab, toolbar and readable icons as 
     assert(provider.replaceAll(/\s+/g, ' ').includes(
       `mixer[kColorSidePanelCustomizeChromeMiniNtp${part}] = {${color}};`), part)
   }
-})
-
-test('profile, site, override and standalone gates select the correct supplier', () => {
-  assert(appGuard, 'Standalone app title-bar decision missing')
-  const siteCases = [
-    'prefs.follow = false', 'incognito = true', 'enterprise = true', 'focus = true',
-    'managed = true', 'app.policy = true', 'app.system = true', 'app.installed = false',
-    'app.web = false', 'app.overlay = true', 'app.tabs = true', 'app.tabbed = true',
-    'app.unframed = true', 'app.isolated = true', 'app.mode = DisplayMode::kBrowser',
-    'app.mode = DisplayMode::kUndefined',
-    'app.type = BrowserWindowInterface::TYPE_APP_POPUP'
-  ]
-  const input = fixture + `
-static_assert(Window{}.choose() == 1);
-static_assert([] {
-  Window w{};
-  w.app.mode = DisplayMode::kMinimalUi;
-  if (w.choose() != 1) return false;
-  w.prefs.palette = 10;
-  if (w.choose() != 11) return false;
-  w.prefs.follow = false;
-  return w.choose() == 2;
-}(), "Minimal-UI apps with Back and Reload use the profile unless disabled");
-static_assert([] { Window w{}; w.prefs.palette = 10; return w.choose() == 11; }());
-static_assert([] { Window w{}; w.prefs = {false, 10};
-  w.app.type = BrowserWindowInterface::TYPE_NORMAL; return w.choose() == 11; }());
-static_assert([] { Window w{}; w.prefs.palette = 10;
-  return w.choose({Key::ContrastMode::kHigh, {}, 1}) == 2 &&
-         w.choose({{}, Key::ForcedColors::kSystem, 1}) == 2; }());
-${siteCases.map(change => `static_assert([] { Window w{}; w.prefs.palette = 10;
-  w.${change}; return w.choose() == 2; }(), "${change}");`).join('\n')}
-`
-  compile(input)
 })

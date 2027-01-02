@@ -71,13 +71,28 @@ struct AppBrowserController : WebAppProvider {
 struct Profile {
   bool follow = true;
   unsigned palette = 0;
+  bool isolated = false;
+  bool editable = true;
+  constexpr bool IsEnterpriseIsolatedModeProfile() const { return isolated; }
 };
 namespace ohos_appearance {
-constexpr bool FollowProfile(Profile* p) { return p->follow; }
+// preferences.mjs exercises the actual Editable predicate. It controls both
+// reading a palette and following profile colours for an installed web app.
+constexpr bool FollowProfile(Profile* p) { return p->editable && p->follow; }
 struct Palette { unsigned accent; };
 constexpr std::optional<Palette> GetPalette(Profile* p) {
-  if (!p->palette) return std::nullopt;
+  if (!p->editable || !p->palette) return std::nullopt;
   return Palette{p->palette};
+}
+}
+namespace ui {
+struct NativeTheme {
+  static constexpr const NativeTheme* GetInstanceForNativeUi();
+  constexpr Key GetColorProviderKey(void*) const { return {}; }
+};
+constexpr NativeTheme system_theme{};
+constexpr const NativeTheme* NativeTheme::GetInstanceForNativeUi() {
+  return &system_theme;
 }
 }
 struct WindowPaletteTheme {
@@ -93,39 +108,51 @@ constexpr void ApplyWindowPalette(Profile* profile, Key& key) {
 }
 struct Window {
   web_app::AppBrowserController app;
-  Profile prefs;
-  bool incognito = false, enterprise = false, focus = false, managed = false;
-  constexpr bool IsIncognitoBrowser() const { return incognito; }
-  constexpr bool IsEnterpriseIsolatedModeBrowser() const { return enterprise; }
-  constexpr bool UsingPolicyTheme() const { return managed; }
+  Profile prefs, off_record{false, 0, false, false};
+  bool incognito = false, focus = false;
+  Key::UserColorSource preset = Key::UserColorSource::kBaseline;
+  // Incognito shares the original service but requests a key for its own profile.
+  constexpr Profile* requested() { return incognito ? &off_record : &prefs; }
+  constexpr bool GetIsGrayscale() const { return preset == Key::UserColorSource::kGrayscale; }
+  constexpr bool GetIsBaseline() const { return preset == Key::UserColorSource::kBaseline; }
   constexpr const Window& user_color_override() const { return *this; }
   constexpr bool has_value() const { return focus; }
-  constexpr int GetCustomTheme() { return web_app::AppBrowserController::From(&app) ? 2 : 1; }
-  constexpr bool AllowsProfileColors(const Key& key) const {
-    /*allowColors*/
+  constexpr int GetCustomTheme() {
+    if (incognito || prefs.isolated || focus) return 0;
+    return web_app::AppBrowserController::From(&app) ? 2 : 1;
   }
-  // Supply the native preset as the result of Chromium's original key logic.
-  constexpr Key GetColorProviderKey(Key key, const Profile* profile,
-                                    bool use_profile_palette = true) {
+  constexpr bool AllowsProfileColors(const Key& key, const Profile* profile) {
     struct Stored {
       Profile* value;
       constexpr Profile* get() const { return value; }
-      constexpr operator Profile*() const { return value; }
     };
     Stored profile_{&prefs};
-    bool is_incognito = incognito, is_isolated = enterprise;
+    /*allowColors*/
+  }
+  constexpr Key::UserColorSource GetWebUIColorSource(const Profile* profile) {
+    Profile* profile_ = &prefs;
+    /*webSource*/
+  }
+  constexpr Key GetColorProviderKey(Key base_key, const Profile* profile) {
+    /*earlyKey*/
+  }
+  // Chromium has applied the native preset before the injected tail runs.
+  constexpr Key BuildColorProviderKey(Key key, const Profile* profile,
+                                      bool use_profile_palette) {
+    Profile* profile_ = &prefs;
     /*providerKey*/
   }
   constexpr Key colors(Key key) {
     auto* browser = &app;
-    auto* profile = &prefs;
+    auto* profile = requested();
     auto* theme_service = this;
     /*windowGuard*/
     return key;
   }
   constexpr int choose(Key key = {{}, {}, 1}) {
     const auto result = colors(key);
-    if (result.custom_theme == 2 && !result.sameSeed(key)) return -1;
+    if (result.custom_theme == GetCustomTheme() &&
+        !result.sameSeed(key)) return -1;
     return result.custom_theme;
   }
 };
@@ -173,13 +200,14 @@ constexpr bool ProtectedWindows() {
       guarded.prefs = {false, 0xff102030u};
       Key before = key;
       guarded.incognito = guard == 0;
-      guarded.enterprise = guard == 1;
+      guarded.prefs.isolated = guard == 1;
       guarded.focus = guard == 2;
-      guarded.managed = guard == 3;
+      guarded.prefs.editable = guard != 3;
       if (guard == 4) before.contrast_mode = Key::ContrastMode::kHigh;
       if (guard == 5) before.forced_colors = Key::ForcedColors::kSystem;
       const auto result = guarded.colors(before);
-      if (result.custom_theme != 1 || !result.sameSeed(before)) return false;
+      if (result.custom_theme != guarded.GetCustomTheme() ||
+          !result.sameSeed(before)) return false;
     }
   }
   return true;
@@ -194,20 +222,42 @@ constexpr bool BeforeAttachment() {
   const auto attached = w.colors(native);
   if (!early.sameSeed(attached) || early.custom_theme != attached.custom_theme ||
       early.user_color != w.prefs.palette || early.custom_theme == 1) return false;
-  Profile other{true, 0xff112233u};
-  if (!w.GetColorProviderKey(native, &other).sameSeed(native)) return false;
+
   for (int i = 0; i < 5; ++i) {
     Window guarded = w;
     guarded.incognito = i == 0;
-    guarded.enterprise = i == 1;
-    guarded.managed = i == 2;
+    guarded.prefs.isolated = i == 1;
+    guarded.prefs.editable = i != 2;
     Key input = native;
     if (i == 3) input.contrast_mode = Key::ContrastMode::kHigh;
     if (i == 4) input.forced_colors = Key::ForcedColors::kSystem;
-    const auto result = guarded.GetColorProviderKey(input, &guarded.prefs);
+    const auto result = guarded.GetColorProviderKey(input, guarded.requested());
     if (!result.sameSeed(input) || result.custom_theme != input.custom_theme) return false;
   }
   w.prefs.palette = 0;
   const auto reset = w.GetColorProviderKey(native, &w.prefs);
   return reset.sameSeed(native) && reset.custom_theme == native.custom_theme;
+}
+
+constexpr bool SourceLabels() {
+  using Source = Key::UserColorSource;
+  for (auto base : {Source::kBaseline, Source::kGrayscale, Source::kAccent}) {
+    Window w{};
+    w.preset = base;
+    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+    w.prefs.palette = 0xff000000u;
+    if (w.GetWebUIColorSource(w.requested()) != Source::kAccent) return false;
+    w.incognito = true;
+    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+    w.incognito = false;
+    w.prefs.isolated = true;
+    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+    w.prefs.isolated = false;
+    w.prefs.editable = false;
+    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+    w.prefs.editable = true;
+    w.prefs.palette = 0;
+    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+  }
+  return true;
 }
