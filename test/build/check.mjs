@@ -28,6 +28,7 @@ const theme_picker = new SourceTextModule(readFileSync('src/themes/picker.mjs','
 const theme_preferences = new SourceTextModule(readFileSync('src/themes/preferences.mjs','utf8'))
 const theme_editor = new SourceTextModule(readFileSync('src/themes/editor.mjs','utf8'))
 const theme_selection = new SourceTextModule(readFileSync('src/themes/selection.mjs','utf8'))
+const theme_controls = new SourceTextModule(readFileSync('src/themes/controls.mjs','utf8'))
 const theme_surfaces = new SourceTextModule(readFileSync('src/themes/surfaces.mjs','utf8'))
 await mod.link(async specifier => {
   if (specifier === './palettes.mjs') return theme_palettes
@@ -35,6 +36,7 @@ await mod.link(async specifier => {
   if (specifier === './picker.mjs') return theme_picker
   if (specifier === './categories.mjs') return categories
   if (specifier === './selection.mjs') return theme_selection
+  if (specifier === './controls.mjs') return theme_controls
   if (specifier === '../themes/library.mjs') return theme_library
   if (specifier === '../themes/preferences.mjs') return theme_preferences
   if (specifier === '../themes/editor.mjs') return theme_editor
@@ -83,6 +85,7 @@ assert.deepEqual(Object.keys(theme_picker.namespace), ['patchColorPicker'])
 assert.deepEqual(Object.keys(theme_preferences.namespace), ['patchWindowPreferences'])
 assert.deepEqual(Object.keys(theme_editor.namespace), ['patchThemeEditor'])
 assert.deepEqual(Object.keys(theme_selection.namespace), ['patchPageSelection'])
+assert.deepEqual(Object.keys(theme_controls.namespace), ['patchPaletteProvider'])
 assert.deepEqual(Object.keys(theme_surfaces.namespace), ['patchThemeSurfaces'])
 assert.deepEqual(Object.keys(mod.namespace), [])
 const workflow = readFileSync('.github/workflows/probe.yml','utf8')
@@ -95,7 +98,7 @@ for (const file of ['build/harden.mjs','build/adapter.mjs','build/window.mjs',
                     'themes/categories.mjs','themes/editor.css',
                     'themes/fields.mjs','themes/palettes.mjs','themes/picker.mjs',
                     'themes/library.mjs','themes/preferences.mjs','themes/editor.mjs',
-                    'themes/surfaces.mjs','themes/selection.mjs','themes/ohos_appearance.h',
+                    'themes/controls.mjs','themes/surfaces.mjs','themes/selection.mjs','themes/ohos_appearance.h',
                     'build/external-links.mjs','launcher/profile-pin.mjs',
                     'shortcuts/removal.mjs','shortcuts/title-controls.mjs',
                     'launcher/appearance.mjs',
@@ -209,7 +212,7 @@ assert.deepEqual(check.trim().split('\n'),[
   '01c2dfdde36f3287798b9709b04a4766282906685f2e30124272ac28eccdc967 chrome/browser/extensions/api/settings_private/prefs_util.cc',
   '84353237c47364ca167a5269373a35474166971083a0455182a9e8e4e5add74b chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h',
   '52745c8c33d3c2118d3172f2fa759498e4cb920902abada938f610c34eeb85d0 chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.cc',
-  'c7fdd8aab8d732faa42a9404aeaf57ee458fd2b8df843177cb4a3794d76b9d10 chrome/browser/themes/theme_service.cc',
+  '87c3b7975f4f11f89bb43771684229e83846b8fbce8a8d7cd983ea85f7015707 chrome/browser/themes/theme_service.cc',
   '7a6833dca8b4df67fc58046f2139e643451ef7f759e9f4db17c0390afe7529fd chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome.mojom',
   '0107e5037c76d91093ea5b8e197219f2325cc7a5fbd635f7504883db224707c3 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.h',
   '61fe37c1ab353712fe3c0afe8fd6f3da57508af4da050f3d25a5638558c0b9c6 chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.cc',
@@ -236,7 +239,8 @@ assert.deepEqual(check.trim().split('\n'),[
   'b55bd909a7424871461b3f9253a1fd4c1fa04aae11d049c683681057b7f15dbd third_party/blink/renderer/core/layout/layout_theme_ohos.h',
   'c3652f515553e61ff1f60e28191211684f7a5f8aae91133d3a29a79b1db667ec third_party/blink/renderer/core/exported/web_view_impl.cc',
   'd134d30a6ae2d471b3edd6c20103ce669452139d18cfbf9668f6c97635596081 third_party/blink/renderer/core/layout/layout_theme.cc',
-  'de736ecfefe24d84bd3c3e922812228f50cda110774132ad7941204c52cfd904 chrome/browser/ui/views/frame/browser_widget.cc',
+  'd501415047e08e24cab9ae91797efd29d1ba384d3b80c868cb21719245495b12 chrome/browser/themes/theme_service.h',
+  '06e49aa8bb7bffc6f51775a58eac3083e0b46616b667b71293126f850f0a0f1f chrome/browser/ui/views/frame/browser_widget.cc',
   'cfa7d03fb150c414833df32dba0b7c54294cca18ac9472a58cad175b60542caa chrome/browser/ui/web_applications/app_browser_controller.h',
   '6d08350535daf409a793ab96b1b98895f428476ada160a8b12ec9ed6589a65a2 chrome/browser/ui/web_applications/app_browser_controller.cc',
   'a55320cab71a072aa5320d07a7648c25d4e1fccb0ba3b209b44f96cdfe2ee657 chrome/browser/themes/ohos_appearance.h',

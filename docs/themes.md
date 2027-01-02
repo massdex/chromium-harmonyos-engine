@@ -8,4 +8,5 @@
 - patchColorPicker — Put saved choices in cr-grid and pass the panel fields into the existing hue dialog.
 - patchThemeEditor — Connect the Customize panel's profile state to the existing colour picker.
 - patchPageSelection — Apply exact colours to default active text selection, keeping site CSS and platform fallbacks.
+- patchPaletteProvider — Supply the same controls and window colours before and after WebUI attaches.
 - patchThemeSurfaces — Apply profile colours to browser and app windows, controls and the Customize preview.

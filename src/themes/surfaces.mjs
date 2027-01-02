@@ -1,188 +1,34 @@
 // HarmonyOS port on Linux or HarmonyOS, Node 22+ via harden.mjs. No shell tools.
 import {patchPageSelection} from './selection.mjs'
+import {patchPaletteProvider} from './controls.mjs'
 
-const browserColors = `using ohos_appearance::PaletteForeground;
-
-void AddWindowTones(ui::ColorMixer& mixer, SkColor accent) {
-  // Tonal Spot assigns colour even to grey seeds. Scale only the generated
-  // reference tones by RGB chroma. HSL saturation alone is 100% for #000001.
-  const auto [low, high] = std::minmax(
-      {SkColorGetR(accent), SkColorGetG(accent), SkColorGetB(accent)});
-  const double chroma = (high - low) / 255.0;
-  if (chroma == 1.0) {
-    return;
-  }
-  // HSLShift scales saturation by twice the shift up to 0.5. The error
-  // family sits between these two ranges and keeps its original colours.
-  const auto tint =
-      ui::HSLShift(ui::FromTransformInput(), {-1, chroma / 2, -1});
-  for (ui::ColorId id = ui::kColorRefPrimary0; id <= ui::kColorRefTertiary100;
-       ++id) {
-    mixer[id] = tint;
-  }
-  for (ui::ColorId id = ui::kColorRefNeutral0;
-       id <= ui::kColorRefNeutralVariant100; ++id) {
-    mixer[id] = tint;
-  }
-}
-
-void AddWindowColors(ui::ColorMixer& mixer,
-                     const ohos_appearance::Palette& palette) {
-  mixer[ui::kColorFrameActive] = {palette.frame};
-  mixer[ui::kColorFrameInactive] = {palette.frame};
-  mixer[kColorFrameCaptionActive] = {PaletteForeground(palette.frame)};
-  mixer[kColorFrameCaptionInactive] = {kColorFrameCaptionActive};
-  mixer[kColorToolbar] = {palette.toolbar};
-  mixer[kColorToolbarText] = {PaletteForeground(palette.toolbar)};
-  mixer[kColorToolbarButtonText] = {kColorToolbarText};
-  mixer[kColorToolbarButtonIcon] = {kColorToolbarText};
-  mixer[kColorToolbarButtonIconHovered] = {kColorToolbarButtonIcon};
-  mixer[kColorToolbarButtonIconPressed] = {kColorToolbarButtonIcon};
-  mixer[kColorToolbarButtonIconDisabled] =
-      ui::SetAlpha(kColorToolbarButtonIcon, gfx::kDisabledControlAlpha);
-  mixer[kColorToolbarTextDisabled] =
-      ui::SetAlpha(kColorToolbarText, gfx::kDisabledControlAlpha);
-  mixer[kColorBookmarkBarForeground] = {kColorToolbarText};
-  mixer[kColorTabBackgroundActiveFrameActive] = {kColorToolbar};
-  mixer[kColorTabBackgroundActiveFrameInactive] = {kColorToolbar};
-  mixer[kColorTabForegroundActiveFrameActive] = {kColorToolbarText};
-  mixer[kColorTabForegroundActiveFrameInactive] = {kColorToolbarText};
-  mixer[kColorTabBackgroundInactiveFrameActive] = {ui::kColorFrameActive};
-  mixer[kColorTabBackgroundInactiveFrameInactive] = {ui::kColorFrameInactive};
-  mixer[kColorTabForegroundInactiveFrameActive] = {kColorFrameCaptionActive};
-  mixer[kColorTabForegroundInactiveFrameInactive] = {kColorFrameCaptionInactive};
-
-  // The Customize thumbnail should depict the window, not Material's
-  // approximations of its frame, active tab and toolbar.
-  mixer[kColorSidePanelCustomizeChromeMiniNtpTabStripBackground] =
-      {ui::kColorFrameActive};
-  mixer[kColorSidePanelCustomizeChromeMiniNtpActiveTab] = {kColorToolbar};
-  mixer[kColorSidePanelCustomizeChromeMiniNtpBackground] = {kColorToolbar};
-  mixer[kColorSidePanelCustomizeChromeMiniNtpArrowsAndRefreshButton] =
-      {kColorToolbarButtonIcon};
-  mixer[kColorSidePanelCustomizeChromeMiniNtpChromeLogo] = {kColorToolbarText};
-  mixer[kColorSidePanelCustomizeChromeMiniNtpOmnibox] =
-      {kColorToolbarBackgroundSubtleEmphasis};
-}
-
-void AddWindowAccent(ui::ColorMixer& mixer, SkColor accent) {
-  mixer[ui::kColorAccent] = {accent};
-  mixer[ui::kColorSysStateFocusRing] = ui::BlendForMinContrast(
-      accent, kColorToolbar, kColorToolbarText,
-      color_utils::kMinimumVisibleContrastRatio);
-  mixer[ui::kColorFocusableBorderFocused] = {ui::kColorSysStateFocusRing};
-  mixer[ui::kColorTextSelectionBackground] = {accent};
-  mixer[ui::kColorTextSelectionForeground] = {PaletteForeground(accent)};
-  mixer[ui::kColorTextfieldSelectionBackground] =
-      {ui::kColorTextSelectionBackground};
-  mixer[ui::kColorTextfieldSelectionForeground] =
-      {ui::kColorTextSelectionForeground};
-  mixer[kColorOmniboxSelectionBackground] = {ui::kColorTextSelectionBackground};
-  mixer[kColorOmniboxSelectionForeground] = {ui::kColorTextSelectionForeground};
-  mixer[kColorOmniboxResultsFocusIndicator] = ui::BlendForMinContrast(
-      accent, kColorOmniboxResultsBackgroundSelected, std::nullopt,
-      color_utils::kMinimumVisibleContrastRatio);
-}
-
-`
-
-const supplier = `// ColorProviderKey retains the supplier, so snapshots must never change
-// under existing keys. No snapshot holds a profile or a widget.
-class WindowPaletteTheme final
-    : public ui::ColorProviderKey::ThemeInitializerSupplier {
- public:
-  WindowPaletteTheme(scoped_refptr<ThemeInitializerSupplier> theme,
-                     const ohos_appearance::Palette& palette)
-      : ThemeInitializerSupplier(theme ? theme->get_theme_type()
-                                       : ThemeType::kAutogenerated),
-        theme_(std::move(theme)),
-        palette_(palette) {}
-
-  static scoped_refptr<WindowPaletteTheme> ForProfile(
-      Profile* profile,
-      const scoped_refptr<ThemeInitializerSupplier>& theme,
-      const ohos_appearance::Palette& palette) {
-    // Share one current snapshot across browser and app windows. Allocating
-    // on every lookup would defeat the provider's pointer-based cache.
-    static constexpr char kCacheKey[] = "WindowPaletteTheme";
-    using Cache = base::UserDataAdapter<WindowPaletteTheme>;
-    auto* current = Cache::Get(profile, kCacheKey);
-    if (current && current->theme_ == theme && current->palette_ == palette) {
-      return current;
-    }
-    auto snapshot = base::MakeRefCounted<WindowPaletteTheme>(theme, palette);
-    profile->SetUserData(kCacheKey, std::make_unique<Cache>(snapshot));
-    return snapshot;
-  }
-
-  bool GetColor(int id, SkColor* color) const override {
-    return theme_ && theme_->GetColor(id, color);
-  }
-  bool GetTint(int id, color_utils::HSL* tint) const override {
-    return theme_ && theme_->GetTint(id, tint);
-  }
-  bool GetDisplayProperty(int id, int* value) const override {
-    return theme_ && theme_->GetDisplayProperty(id, value);
-  }
-  bool HasCustomImage(int id) const override {
-    return theme_ && theme_->HasCustomImage(id);
-  }
-
-  void AddColorMixers(ui::ColorProvider* provider,
-                      const ui::ColorProviderKey& key) const override {
-    if (theme_) {
-      theme_->AddColorMixers(provider, key);
-    }
-    auto& mixer = provider->AddMixer();
-    AddWindowTones(mixer, palette_.accent);
-    AddWindowColors(mixer, palette_);
-    AddWindowAccent(mixer, palette_.accent);
-  }
-
- private:
-  ~WindowPaletteTheme() override = default;
-  const scoped_refptr<ThemeInitializerSupplier> theme_;
-  const ohos_appearance::Palette palette_;
-};
-
-`
-
-// The theme service has already seeded the profile supplier (including null
-// for Material). Only the site path should replace that supplier in an app.
 const windowKey = `  auto* app_controller = web_app::AppBrowserController::From(browser);
   const bool allow_profile_colors =
       !IsIncognitoBrowser() && !IsEnterpriseIsolatedModeBrowser() &&
-      !user_color_override().has_value() && !theme_service->UsingPolicyTheme() &&
-      key.contrast_mode == ui::ColorProviderKey::ContrastMode::kNormal &&
-      key.forced_colors == ui::ColorProviderKey::ForcedColors::kNone;
+      !user_color_override().has_value() && theme_service->AllowsProfileColors(key);
   ui::ColorProviderKey::InitializerSupplier* title_bar = nullptr;
   if (allow_profile_colors && app_controller &&
       ohos_appearance::FollowProfile(profile)) {
     title_bar = app_controller->GetBrowserTitleBar();
   }
-  if (!title_bar) {
+  const bool use_profile_colors =
+      allow_profile_colors &&
+      (title_bar || (!app_controller && IsProfileWindow(browser->GetType())));
+  key = theme_service->GetColorProviderKey(key, profile, use_profile_colors);
+  if (!use_profile_colors) {
     key.custom_theme = GetCustomTheme();
-  }
-  // Include Chromium controls in detached DevTools and floating windows.
-  // App windows and app popups stay with their own supplier unless the
-  // controller explicitly returned a following title bar above.
-  const auto type = browser->GetType();
-  const bool browser_window =
-      !app_controller && (type == BrowserWindowInterface::TYPE_NORMAL ||
-                          type == BrowserWindowInterface::TYPE_POPUP ||
-                          type == BrowserWindowInterface::TYPE_DEVTOOLS ||
-                          type == BrowserWindowInterface::TYPE_FLOATING);
-  if (allow_profile_colors && (browser_window || title_bar)) {
-    if (const auto palette = ohos_appearance::GetPalette(profile)) {
-      // Replace the underlying preset's whole Material seed for this window.
-      // The stored preset still identifies the profile's saved edit.
-      key.user_color = palette->accent;
-      key.user_color_source = ui::ColorProviderKey::UserColorSource::kAccent;
-      key.scheme_variant.reset();
-      key.custom_theme = WindowPaletteTheme::ForProfile(
-          profile, key.custom_theme, *palette);
-    }
   }`
+
+// App windows must provide a following title bar, even during initialization
+// before their controller is attached.
+const windowTypes = `bool IsProfileWindow(BrowserWindowInterface::Type type) {
+  return type == BrowserWindowInterface::TYPE_NORMAL ||
+         type == BrowserWindowInterface::TYPE_POPUP ||
+         type == BrowserWindowInterface::TYPE_DEVTOOLS ||
+         type == BrowserWindowInterface::TYPE_FLOATING;
+}
+
+`
 
 // The app mixer is last. Give each controller a second stable initializer
 // identity even when both the browser and the site have null suppliers.
@@ -249,20 +95,10 @@ function patchBrowserWidget(stage) {
   const controller = '  auto* app_controller = web_app::AppBrowserController::From(browser);'
   stage('chrome/browser/ui/views/frame/browser_widget.cc',
     '0ce7d88ace0dd23c3b898e024cfb0c1df1f2297c3a2ad17ce42ad5c3ceebbe98', [
-      ['#include <memory>', '#include <algorithm>\n#include <memory>'],
-      [includes, `#include "base/supports_user_data.h"
-${includes}
-#include "chrome/browser/themes/ohos_appearance.h"
-#include "chrome/browser/ui/color/chrome_color_id.h"
-#include "ui/color/color_id.h"
-#include "ui/color/color_mixer.h"
-#include "ui/color/color_provider.h"
-#include "ui/color/color_recipe.h"
-#include "ui/color/color_transform.h"
-#include "ui/gfx/color_palette.h"
-#include "ui/gfx/color_utils.h"`],
-      [parent, browserColors + supplier + parent],
-      ['  key.custom_theme = GetCustomTheme();', windowKey],
+      [includes, includes + '\n#include "chrome/browser/themes/ohos_appearance.h"'],
+      [parent, windowTypes + parent],
+      [`  key = theme_service->GetColorProviderKey(key, profile);
+  key.custom_theme = GetCustomTheme();`, windowKey],
       [controller + `
   if (app_controller) {
     key.app_controller = app_controller;`, `  if (app_controller) {
@@ -273,6 +109,7 @@ ${includes}
 /** Apply profile colours to browser and app windows, controls and the Customize preview. */
 export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
+  patchPaletteProvider(stage)
   patchBrowserWidget(stage)
   // Keep the site's own supplier ready when the user switches back. The
   // profile mixer wins only when explicitly selected by the widget above.

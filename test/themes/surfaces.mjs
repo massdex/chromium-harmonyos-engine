@@ -4,10 +4,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {prepare, compile} from './stage.mjs'
 import {test} from 'node:test'
+import {patchInstalledThemes} from '../../src/themes/library.mjs'
+import {patchWindowPreferences} from '../../src/themes/preferences.mjs'
 import {patchThemeSurfaces} from '../../src/themes/surfaces.mjs'
 
-const files = prepare(patchThemeSurfaces)
+const files = prepare(patchInstalledThemes, patchWindowPreferences, patchThemeSurfaces)
 
+const provider = files.get('chrome/browser/themes/theme_service.cc')
+const declaration = files.get('chrome/browser/themes/theme_service.h')
 const widget = files.get('chrome/browser/ui/views/frame/browser_widget.cc')
 const controller = 'chrome/browser/ui/web_applications/app_browser_controller.'
 const app = files.get(controller + 'cc')
@@ -15,36 +19,40 @@ const header = files.get(controller + 'h')
 const key = widget.split('BrowserWidget::GetColorProviderKey() const {')[1].split('\n}')[0]
 
 test('browser palette layers exact colours over a stable profile theme', () => {
-  assert.match(widget, /Cache::Get\(profile, kCacheKey\)[^]*current->theme_ == theme && current->palette_ == palette[^]*return current;[^]*profile->SetUserData/)
-  assert.match(widget, /theme->get_theme_type\(\)/)
+  for (const header of ['base/supports_user_data.h', 'chrome/browser/themes/ohos_appearance.h',
+    'chrome/browser/ui/color/chrome_color_id.h', 'ui/color/color_transform.h']) {
+    assert(provider.includes('#include "' + header + '"'), header)
+  }
+  assert.match(provider, /Cache::Get\(profile, kCacheKey\)[^]*current->theme_ == theme && current->palette_ == palette[^]*return current;[^]*profile->SetUserData/)
+  assert.match(provider, /theme->get_theme_type\(\)/)
   for (const method of ['GetColor', 'GetTint', 'GetDisplayProperty', 'HasCustomImage']) {
-    assert(widget.includes('theme_->' + method + '(id'), method)
+    assert(provider.includes('theme_->' + method + '(id'), method)
   }
-  assert.match(widget, /theme_->AddColorMixers\(provider, key\);[^]*provider->AddMixer\(\);[^]*AddWindowColors\(mixer, palette_\);[^]*AddWindowAccent\(mixer, palette_.accent\);/)
-  assert(widget.includes('using ohos_appearance::PaletteForeground;'))
+  assert.match(provider, /theme_->AddColorMixers\(provider, key\);[^]*provider->AddMixer\(\);[^]*AddWindowColors\(mixer, palette_\);[^]*AddWindowAccent\(mixer, palette_.accent\);/)
+  assert(provider.includes('using ohos_appearance::PaletteForeground;'))
   assert.match(readFileSync('src/themes/ohos_appearance.h', 'utf8'), /PickContrastingColor\(SK_ColorBLACK, SK_ColorWHITE,\s+background\)/)
-  assert(widget.includes('mixer[kColorToolbar] = {palette.toolbar};'))
-  assert(widget.includes('mixer[kColorToolbarText] = {PaletteForeground(palette.toolbar)};'))
+  assert(provider.includes('mixer[kColorToolbar] = {palette.toolbar};'))
+  assert(provider.includes('mixer[kColorToolbarText] = {PaletteForeground(palette.toolbar)};'))
   for (const state of ['Active', 'Inactive']) {
-    assert(widget.includes(`mixer[ui::kColorFrame${state}] = {palette.frame};`))
-    assert(widget.includes(`mixer[kColorTabBackgroundActiveFrame${state}] = {kColorToolbar};`))
-    assert(widget.includes(`mixer[kColorTabForegroundActiveFrame${state}] = {kColorToolbarText};`))
+    assert(provider.includes(`mixer[ui::kColorFrame${state}] = {palette.frame};`))
+    assert(provider.includes(`mixer[kColorTabBackgroundActiveFrame${state}] = {kColorToolbar};`))
+    assert(provider.includes(`mixer[kColorTabForegroundActiveFrame${state}] = {kColorToolbarText};`))
   }
-  assert.match(widget, /kColorToolbarButtonIconDisabled\] =\s+ui::SetAlpha\(kColorToolbarButtonIcon, gfx::kDisabledControlAlpha\)/)
+  assert.match(provider, /kColorToolbarButtonIconDisabled\] =\s+ui::SetAlpha\(kColorToolbarButtonIcon, gfx::kDisabledControlAlpha\)/)
 })
 
 test('native highlights pair accent with contrasting text and visible focus', () => {
-  assert(widget.includes('mixer[ui::kColorAccent] = {accent};'))
-  assert(widget.includes('mixer[ui::kColorTextSelectionBackground] = {accent};'))
-  assert(widget.includes('mixer[ui::kColorTextSelectionForeground] = {PaletteForeground(accent)};'))
+  assert(provider.includes('mixer[ui::kColorAccent] = {accent};'))
+  assert(provider.includes('mixer[ui::kColorTextSelectionBackground] = {accent};'))
+  assert(provider.includes('mixer[ui::kColorTextSelectionForeground] = {PaletteForeground(accent)};'))
   for (const surface of ['kColorOmnibox', 'ui::kColorTextfield']) {
     for (const part of ['Background', 'Foreground']) {
-      assert(widget.replaceAll(/\s+/g, ' ').includes(
+      assert(provider.replaceAll(/\s+/g, ' ').includes(
         `mixer[${surface}Selection${part}] = {ui::kColorTextSelection${part}};`))
     }
   }
-  assert.match(widget, /kColorSysStateFocusRing\] = ui::BlendForMinContrast\(\s+accent, kColorToolbar, kColorToolbarText,/)
-  assert.doesNotMatch(widget, /mixer\[(?:ui::)?kColor(?:Alert|Web|Css|Native|PwaSecurity)/)
+  assert.match(provider, /kColorSysStateFocusRing\] = ui::BlendForMinContrast\(\s+accent, kColorToolbar, kColorToolbarText,/)
+  assert.doesNotMatch(provider, /mixer\[(?:ui::)?kColor(?:Alert|Web|Css|Native|PwaSecurity)/)
 })
 
 test('browser selection preferences restore defaults and honour accessibility', () => {
@@ -206,81 +214,41 @@ test('app title bar follows after site mixing without recolouring content or ale
 // and registrar stubs expose facts only. No copied selection predicates.
 const eligible = app.split('AppBrowserController::SupportsBrowserTitleBar() const {')[1]?.split('\n}')[0]
 const appGuard = app.split('AppBrowserController::GetBrowserTitleBar() {')[1]?.split('\n}')[0]
-const seed = 'key = theme_service->GetColorProviderKey(key, profile);'
-const windowGuard = key.split(seed)[1].split('// Re-apply Widget overrides')[0]
+const method = (source, head) => source.split(head)[1].split('\n}')[0]
+const windowGuard = key.slice(key.indexOf('  auto* app_controller ='),
+    key.indexOf('// Re-apply Widget overrides'))
+const logic = {
+  eligible, appGuard, windowGuard,
+  windowTypes: method(widget, 'bool IsProfileWindow(BrowserWindowInterface::Type type) {'),
+  applyPalette: method(provider, 'void ApplyWindowPalette(Profile* profile, ui::ColorProviderKey& key) {'),
+  allowColors: method(provider, 'bool ThemeService::AllowsProfileColors(const ui::ColorProviderKey& key) const {'),
+  providerKey: provider.match(/^  if \(use_profile_palette &&[^]*?^  return key;/m)?.[0],
+}
 const fixture = readFileSync('test/themes/window.inc', 'utf8')
-  .replace('/*eligible*/', () => eligible)
-  .replace('/*appGuard*/', () => appGuard)
-  .replace('/*windowGuard*/', () => windowGuard)
+    .replace(/\/\*(\w+)\*\//g, (_, part) => {
+      assert(logic[part], part)
+      return logic[part]
+    })
 
 test('custom control colours in browsers and following apps forget the previous preset', () => {
-  compile(fixture + `
-using Source = Key::UserColorSource;
-using Variant = Key::SchemeVariant;
-static_assert([] {
-  Window w{};
-  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_POPUP, w.app.TYPE_DEVTOOLS,
-                    w.app.TYPE_FLOATING, w.app.TYPE_APP}) {
-    w.app.type = type;
-    for (auto source : {Source::kBaseline, Source::kGrayscale, Source::kAccent}) {
-      Key before{{}, {}, 1, source};
-      for (auto accent : {0xff00a782u, 0xffffffffu, 0xff000000u}) {
-        w.prefs.palette = accent;
-        const auto active = w.colors(before);
-        if (active.custom_theme != 1 + static_cast<int>(accent & 255)) return false;
-        if (active.user_color != accent || active.user_color_source != Source::kAccent ||
-            active.scheme_variant.value_or(Variant::kTonalSpot) != Variant::kTonalSpot)
-          return false;
-        w.prefs.palette = 0;
-        const auto restored = w.colors(before);
-        if (restored.custom_theme != 1 || !restored.sameSeed(before)) return false;
-      }
-    }
-  }
-  return true;
-}(), "Material control colours must come from the current custom accent alone");
-`)
+  compile(fixture + 'static_assert(CustomColours());')
 })
 
 test('native and protected windows preserve both their colour source and supplier', () => {
-  compile(fixture + `
-static_assert([] {
-  Window w{};
-  w.prefs.palette = 0xff102030u;
-  w.app.attached = false;
-  Key key{{}, {}, 1};
-  for (auto type : {w.app.TYPE_APP, w.app.TYPE_APP_POPUP}) {
-    w.app.type = type;
-    const auto unchanged = w.colors(key);
-    if (unchanged.custom_theme != 1 || !unchanged.sameSeed(key)) return false;
-  }
-  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_POPUP, w.app.TYPE_DEVTOOLS,
-                    w.app.TYPE_FLOATING}) {
-    for (int guard = 0; guard < 6; ++guard) {
-      Window guarded{};
-      guarded.app.type = type;
-      guarded.prefs = {false, 0xff102030u};
-      Key before = key;
-      guarded.incognito = guard == 0;
-      guarded.enterprise = guard == 1;
-      guarded.focus = guard == 2;
-      guarded.managed = guard == 3;
-      if (guard == 4) before.contrast_mode = Key::ContrastMode::kHigh;
-      if (guard == 5) before.forced_colors = Key::ForcedColors::kSystem;
-      const auto result = guarded.colors(before);
-      if (result.custom_theme != 1 || !result.sameSeed(before)) return false;
-    }
-  }
-  return true;
-}(), "No profile override in protected or incomplete app windows");
-`)
+  compile(fixture + 'static_assert(ProtectedWindows());')
 })
 
 test('accent strength scales smoothly through neutral without recolouring errors', () => {
-  const tones = widget.match(/^void AddWindowTones\([^]*?^}/m)?.[0]
-  assert(tones && widget.includes('AddWindowTones(mixer, palette_.accent);'))
+  const tones = provider.match(/^void AddWindowTones\([^]*?^}/m)?.[0]
+  assert(tones && provider.includes('AddWindowTones(mixer, palette_.accent);'))
   compile(readFileSync('test/themes/tones.inc', 'utf8')
     .replace('/*tones*/', () => 'constexpr ' + tones))
+})
+
+test('a popup requesting early WebUI colours shares the browser palette', () => {
+  assert.match(declaration, /GetColorProviderKey\([^;]*bool use_profile_palette = true\) const;/)
+  assert.match(provider, /WindowPaletteTheme::ForProfile/, 'Early UI must use the active edit')
+  compile(fixture + 'static_assert(BeforeAttachment());')
 })
 
 test('Customize preview uses the same frame, tab, toolbar and readable icons as its window', () => {
@@ -290,7 +258,7 @@ test('Customize preview uses the same frame, tab, toolbar and readable icons as 
     ChromeLogo: 'kColorToolbarText', Omnibox: 'kColorToolbarBackgroundSubtleEmphasis',
   }
   for (const [part, color] of Object.entries(preview)) {
-    assert(widget.replaceAll(/\s+/g, ' ').includes(
+    assert(provider.replaceAll(/\s+/g, ' ').includes(
       `mixer[kColorSidePanelCustomizeChromeMiniNtp${part}] = {${color}};`), part)
   }
 })
