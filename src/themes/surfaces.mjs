@@ -93,10 +93,22 @@ void AppBrowserController::BrowserTitleBar::AddColorMixers(
 // variables. Use the same profile decision for host config, live updates,
 // ordinary CSS requests and the stylesheet supplied before attachment.
 function patchColorSource(stage) {
+  const config = 'GetHostConfigDictionary(Profile* profile)'
+  stage('chrome/browser/devtools/devtools_ui_bindings.h',
+    'aa077e6c211435aa8996a65aa29f9a21a2aee7dc408bca1a001cb6a1436cfad4', [
+      [config, 'GetHostConfigDictionary(\n      Profile* profile, content::WebContents* frontend = nullptr)']
+    ])
   stage('chrome/browser/devtools/devtools_ui_bindings.cc',
     '467a883bcbd514c50170fc31dc260f1c0676a4fe933021e3169a2a8a6124e35e', [
+      [config, 'GetHostConfigDictionary(\n    Profile* profile, content::WebContents* frontend)'],
+      ['GetHostConfigDictionary(profile_)', 'GetHostConfigDictionary(profile_, web_contents())'],
+      ['GetUserColorSource(Profile* profile)',
+       'GetUserColorSource(Profile* profile,\n                                    content::WebContents* frontend)'],
+      ['GetUserColorSource(profile)', 'GetUserColorSource(profile, frontend)'],
+      ['GetUserColorSource(profile_)', 'GetUserColorSource(profile_, web_contents())'],
       ['      if (theme_service->GetIsGrayscale()) {',
-       `      const auto color_source = theme_service->GetWebUIColorSource(profile);
+       `      const auto color_source = theme_service->GetWebUIColorSource(
+          frontend ? &frontend->GetColorProvider() : nullptr);
       if (color_source == ui::ColorProviderKey::UserColorSource::kGrayscale) {`],
       ['      if (theme_service->GetIsBaseline()) {',
        '      if (color_source == ui::ColorProviderKey::UserColorSource::kBaseline) {']
@@ -105,7 +117,7 @@ function patchColorSource(stage) {
     'ac51ea1a04fb3c83bfc44e6f31b6836098d67f33804f37216f2eb5ac49411cb4', [
       [`    is_grayscale = theme_service->GetIsGrayscale();
     is_baseline = theme_service->GetIsBaseline();`,
-       `    const auto color_source = theme_service->GetWebUIColorSource(profile);
+       `    const auto color_source = theme_service->GetWebUIColorSource(&color_provider);
     is_grayscale = color_source == ui::ColorProviderKey::UserColorSource::kGrayscale;
     is_baseline = color_source == ui::ColorProviderKey::UserColorSource::kBaseline;`]
     ])
@@ -114,11 +126,30 @@ function patchColorSource(stage) {
       [`  std::optional<std::string> css_content = ThemeSource::GenerateColorsCss(
       color_provider, theme_url, theme_service->GetIsGrayscale(),
       theme_service->GetIsBaseline());`,
-       `  const auto color_source = theme_service->GetWebUIColorSource(profile_);
+       `  const auto color_source = theme_service->GetWebUIColorSource(&color_provider);
   std::optional<std::string> css_content = ThemeSource::GenerateColorsCss(
       color_provider, theme_url,
       color_source == ui::ColorProviderKey::UserColorSource::kGrayscale,
       color_source == ui::ColorProviderKey::UserColorSource::kBaseline);`]
+    ])
+}
+
+// New Tab picks its icon masks and the GM3 search layout from theme
+// metadata. Keep extension artwork and background images under their owners.
+function patchNewTab(stage) {
+  const baseline = '  theme->is_baseline = theme_service->GetIsBaseline();'
+  stage('chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc',
+    '3cc6295667c9247d828a1788fc12e1bde5ddc5d3035166fe4fdd550ee7acb70d', [
+      [baseline, `  const bool window_palette = color_provider.has_window_palette() &&
+                              !theme_service->UsingExtensionTheme();
+  theme->is_baseline = !window_palette && theme_service->GetIsBaseline();`],
+      ['      (theme_service->GetUserColor().has_value() || theme->is_baseline) &&',
+       `      (window_palette || theme_service->GetUserColor().has_value() ||
+       theme->is_baseline) &&`],
+      [`        use_alternate_logo || (!theme_service->GetIsGrayscale() &&
+                               theme_service->GetUserColor().has_value());`,
+       `        use_alternate_logo || window_palette ||
+        (!theme_service->GetIsGrayscale() && theme_service->GetUserColor().has_value());`]
     ])
 }
 
@@ -144,6 +175,7 @@ export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
   patchPaletteProvider(stage)
   patchColorSource(stage)
+  patchNewTab(stage)
   patchBrowserWidget(stage)
   // Keep the site's own supplier ready when the user switches back. The
   // profile mixer wins only when explicitly selected by the widget above.

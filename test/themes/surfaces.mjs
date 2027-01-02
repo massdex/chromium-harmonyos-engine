@@ -10,7 +10,8 @@ import {patchThemeSurfaces} from '../../src/themes/surfaces.mjs'
 
 const files = prepare(patchInstalledThemes, patchWindowPreferences, patchThemeSurfaces)
 
-const provider = files.get('chrome/browser/themes/theme_service.cc')
+const service = files.get('chrome/browser/themes/theme_service.cc')
+const provider = files.get('chrome/browser/ui/color/chrome_color_mixers.cc')
 const widget = files.get('chrome/browser/ui/views/frame/browser_widget.cc')
 const controller = 'chrome/browser/ui/web_applications/app_browser_controller.'
 const app = files.get(controller + 'cc')
@@ -18,16 +19,15 @@ const header = files.get(controller + 'h')
 const key = widget.split('BrowserWidget::GetColorProviderKey() const {')[1].split('\n}')[0]
 
 test('browser palette layers exact colours over a stable profile theme', () => {
-  for (const header of ['base/supports_user_data.h', 'chrome/browser/themes/ohos_appearance.h',
+  assert.doesNotMatch(service, /WindowPaletteTheme|ApplyWindowPalette[^}]*key\.custom_theme\s*=/)
+  assert(provider, 'Exact window colours must not impersonate a theme pack')
+  for (const header of ['chrome/browser/themes/ohos_appearance.h',
     'chrome/browser/ui/color/chrome_color_id.h', 'ui/color/color_transform.h']) {
     assert(provider.includes('#include "' + header + '"'), header)
   }
-  assert.match(provider, /Cache::Get\(profile, kCacheKey\)[^]*current->theme_ == theme && current->palette_ == palette[^]*return current;[^]*profile->SetUserData/)
-  assert.match(provider, /theme->get_theme_type\(\)/)
-  for (const method of ['GetColor', 'GetTint', 'GetDisplayProperty', 'HasCustomImage']) {
-    assert(provider.includes('theme_->' + method + '(id'), method)
-  }
-  assert.match(provider, /theme_->AddColorMixers\(provider, key\);[^]*provider->AddMixer\(\);[^]*AddWindowColors\(mixer, palette_\);[^]*AddWindowAccent\(mixer, palette_.accent\);/)
+  assert.match(provider, /AddMaterialNewTabPageColorMixer\(provider, key\);[^]*AddMaterialOmniboxColorMixer\(provider, key\);[^]*key\.custom_theme->AddColorMixers\(provider, key\);[^]*AddWindowPaletteMixer\(\);[^]*key\.app_controller->AddColorMixers\(provider, key\);/)
+  assert.match(provider, /AddWindowTones\(mixer, accent\);\s+AddWindowColors\(mixer, \*key.window_colors\);\s+AddWindowAccent\(mixer, accent\);/)
+  assert.match(files.get('chrome/browser/ui/color/BUILD.gn'), /source_set\("mixers"\)[^]*"\/\/chrome\/browser\/ui\/webui\/cr_components\/theme_color_picker"/)
   assert(provider.includes('using ohos_appearance::PaletteForeground;'))
   assert.match(readFileSync('src/themes/ohos_appearance.h', 'utf8'), /PickContrastingColor\(SK_ColorBLACK, SK_ColorWHITE,\s+background\)/)
   assert(provider.includes('mixer[kColorToolbar] = {palette.toolbar};'))
@@ -213,7 +213,7 @@ test('Customize preview uses the same frame, tab, toolbar and readable icons as 
   const preview = {
     TabStripBackground: 'ui::kColorFrameActive', ActiveTab: 'kColorToolbar',
     Background: 'kColorToolbar', ArrowsAndRefreshButton: 'kColorToolbarButtonIcon',
-    ChromeLogo: 'kColorToolbarText', Omnibox: 'kColorToolbarBackgroundSubtleEmphasis',
+    ChromeLogo: 'kColorToolbarText', Omnibox: 'kColorLocationBarBackground',
   }
   for (const [part, color] of Object.entries(preview)) {
     assert(provider.replaceAll(/\s+/g, ' ').includes(

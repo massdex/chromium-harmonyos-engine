@@ -1,6 +1,8 @@
 // C++20 with clang++ on a Linux host or the HarmonyOS SDK.
 // The tests insert the staged controller and widget decisions at the markers.
+#include <compare>
 #include <optional>
+using SkColor = unsigned;
 
 namespace ui {
 struct ColorProviderKey {
@@ -15,8 +17,9 @@ struct ColorProviderKey {
   UserColorSource user_color_source = UserColorSource::kBaseline;
   std::optional<unsigned> user_color = 0xff503a79u;
   std::optional<SchemeVariant> scheme_variant = SchemeVariant::kExpressive;
+  /*surfaces*/
   constexpr bool sameSeed(const ColorProviderKey& other) const {
-    return user_color == other.user_color &&
+    return window_colors == other.window_colors && user_color == other.user_color &&
            user_color_source == other.user_color_source &&
            scheme_variant == other.scheme_variant;
   }
@@ -71,35 +74,33 @@ struct AppBrowserController : WebAppProvider {
 struct Profile {
   bool follow = true;
   unsigned palette = 0;
-  bool isolated = false;
   bool editable = true;
-  constexpr bool IsEnterpriseIsolatedModeProfile() const { return isolated; }
 };
 namespace ohos_appearance {
 // preferences.mjs exercises the actual Editable predicate. It controls both
 // reading a palette and following profile colours for an installed web app.
 constexpr bool FollowProfile(Profile* p) { return p->editable && p->follow; }
-struct Palette { unsigned accent; };
+struct Palette { unsigned frame, toolbar, accent; };
 constexpr std::optional<Palette> GetPalette(Profile* p) {
   if (!p->editable || !p->palette) return std::nullopt;
-  return Palette{p->palette};
+  return Palette{0xff121212u, 0xff242424u, p->palette};
 }
 }
 namespace ui {
-struct NativeTheme {
-  static constexpr const NativeTheme* GetInstanceForNativeUi();
-  constexpr Key GetColorProviderKey(void*) const { return {}; }
+struct ColorMixer {};
+struct ColorProvider {
+  ColorMixer mixer;
+  constexpr ColorMixer& AddMixer() { return mixer; }
+  /*marker*/
+  /*flag*/
 };
-constexpr NativeTheme system_theme{};
-constexpr const NativeTheme* NativeTheme::GetInstanceForNativeUi() {
-  return &system_theme;
 }
+constexpr void AddWindowTones(ui::ColorMixer&, SkColor) {}
+constexpr void AddWindowAccent(ui::ColorMixer&, SkColor) {}
+constexpr void AddWindowColors(ui::ColorMixer&, const Key::WindowColors&) {}
+constexpr void Mix(ui::ColorProvider* provider, const Key& key) {
+  /*mixer*/
 }
-struct WindowPaletteTheme {
-  static constexpr int ForProfile(Profile*, int theme, ohos_appearance::Palette palette) {
-    return theme + static_cast<int>(palette.accent & 255);
-  }
-};
 constexpr bool IsProfileWindow(BrowserWindowInterface::Type type) {
   /*windowTypes*/
 }
@@ -108,18 +109,23 @@ constexpr void ApplyWindowPalette(Profile* profile, Key& key) {
 }
 struct Window {
   web_app::AppBrowserController app;
-  Profile prefs, off_record{false, 0, false, false};
-  bool incognito = false, focus = false;
+  Profile prefs, private_profile{false, 0, false}, isolated_profile{false, 0, false};
+  bool incognito = false, isolated = false, focus = false;
+  enum Supplier { kNone, kBrowser, kSite };
   Key::UserColorSource preset = Key::UserColorSource::kBaseline;
-  // Incognito shares the original service but requests a key for its own profile.
-  constexpr Profile* requested() { return incognito ? &off_record : &prefs; }
+  // The same service handles requests made by separate private profiles.
+  constexpr Profile* requested() {
+    if (incognito) return &private_profile;
+    if (isolated) return &isolated_profile;
+    return &prefs;
+  }
   constexpr bool GetIsGrayscale() const { return preset == Key::UserColorSource::kGrayscale; }
   constexpr bool GetIsBaseline() const { return preset == Key::UserColorSource::kBaseline; }
   constexpr const Window& user_color_override() const { return *this; }
   constexpr bool has_value() const { return focus; }
-  constexpr int GetCustomTheme() {
-    if (incognito || prefs.isolated || focus) return 0;
-    return web_app::AppBrowserController::From(&app) ? 2 : 1;
+  constexpr Supplier GetCustomTheme() {
+    if (incognito || isolated || focus) return kNone;
+    return web_app::AppBrowserController::From(&app) ? kSite : kBrowser;
   }
   constexpr bool AllowsProfileColors(const Key& key, const Profile* profile) {
     struct Stored {
@@ -129,8 +135,7 @@ struct Window {
     Stored profile_{&prefs};
     /*allowColors*/
   }
-  constexpr Key::UserColorSource GetWebUIColorSource(const Profile* profile) {
-    Profile* profile_ = &prefs;
+  constexpr Key::UserColorSource GetWebUIColorSource(const ui::ColorProvider* provider) {
     /*webSource*/
   }
   constexpr Key GetColorProviderKey(Key base_key, const Profile* profile) {
@@ -149,11 +154,12 @@ struct Window {
     /*windowGuard*/
     return key;
   }
-  constexpr int choose(Key key = {{}, {}, 1}) {
+  constexpr bool matches(Supplier expected, bool edited,
+                         Key key = {{}, {}, kBrowser}) {
     const auto result = colors(key);
-    if (result.custom_theme == GetCustomTheme() &&
-        !result.sameSeed(key)) return -1;
-    return result.custom_theme;
+    if (result.custom_theme != expected) return false;
+    return edited ? (result.window_colors && result.user_color == prefs.palette)
+                  : result.sameSeed(key);
   }
 };
 
@@ -169,7 +175,8 @@ constexpr bool CustomColours() {
       for (auto accent : {0xff00a782u, 0xffffffffu, 0xff000000u}) {
         w.prefs.palette = accent;
         const auto active = w.colors(before);
-        if (active.custom_theme != 1 + static_cast<int>(accent & 255)) return false;
+        if (active.custom_theme != before.custom_theme ||
+            active.window_colors != Key::WindowColors{0xff121212u, 0xff242424u}) return false;
         if (active.user_color != accent || active.user_color_source != Source::kAccent ||
             active.scheme_variant.value_or(Variant::kTonalSpot) != Variant::kTonalSpot)
           return false;
@@ -200,7 +207,7 @@ constexpr bool ProtectedWindows() {
       guarded.prefs = {false, 0xff102030u};
       Key before = key;
       guarded.incognito = guard == 0;
-      guarded.prefs.isolated = guard == 1;
+      guarded.isolated = guard == 1;
       guarded.focus = guard == 2;
       guarded.prefs.editable = guard != 3;
       if (guard == 4) before.contrast_mode = Key::ContrastMode::kHigh;
@@ -221,12 +228,12 @@ constexpr bool BeforeAttachment() {
   const auto early = w.GetColorProviderKey(native, &w.prefs);
   const auto attached = w.colors(native);
   if (!early.sameSeed(attached) || early.custom_theme != attached.custom_theme ||
-      early.user_color != w.prefs.palette || early.custom_theme == 1) return false;
+      early.user_color != w.prefs.palette || !early.window_colors) return false;
 
   for (int i = 0; i < 5; ++i) {
     Window guarded = w;
     guarded.incognito = i == 0;
-    guarded.prefs.isolated = i == 1;
+    guarded.isolated = i == 1;
     guarded.prefs.editable = i != 2;
     Key input = native;
     if (i == 3) input.contrast_mode = Key::ContrastMode::kHigh;
@@ -244,20 +251,24 @@ constexpr bool SourceLabels() {
   for (auto base : {Source::kBaseline, Source::kGrayscale, Source::kAccent}) {
     Window w{};
     w.preset = base;
-    if (w.GetWebUIColorSource(w.requested()) != base) return false;
     w.prefs.palette = 0xff000000u;
-    if (w.GetWebUIColorSource(w.requested()) != Source::kAccent) return false;
-    w.incognito = true;
-    if (w.GetWebUIColorSource(w.requested()) != base) return false;
-    w.incognito = false;
-    w.prefs.isolated = true;
-    if (w.GetWebUIColorSource(w.requested()) != base) return false;
-    w.prefs.isolated = false;
-    w.prefs.editable = false;
-    if (w.GetWebUIColorSource(w.requested()) != base) return false;
-    w.prefs.editable = true;
+    ui::ColorProvider browser, app;
+    w.app.type = w.app.TYPE_NORMAL;
+    const auto key = w.colors({{}, {}, 0, base});
+    // Create two providers for the same profile, one following and one not.
+    if (!key.window_colors) return false;
+    Mix(&browser, key);
+    w.app.type = w.app.TYPE_APP;
+    w.prefs.follow = false;
+    Mix(&app, w.colors({{}, {}, 0, base}));
+    if (w.GetWebUIColorSource(&app) != base ||
+        w.GetWebUIColorSource(nullptr) != base ||
+        w.GetWebUIColorSource(&browser) != Source::kAccent) return false;
     w.prefs.palette = 0;
-    if (w.GetWebUIColorSource(w.requested()) != base) return false;
+    ui::ColorProvider reset;
+    w.app.type = w.app.TYPE_NORMAL;
+    Mix(&reset, w.colors({{}, {}, 0, base}));
+    if (w.GetWebUIColorSource(&reset) != base) return false;
   }
   return true;
 }
