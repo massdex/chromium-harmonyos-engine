@@ -4,21 +4,25 @@ import {patchPageSelection} from './selection.mjs'
 const browserColors = `using ohos_appearance::PaletteForeground;
 
 void AddWindowTones(ui::ColorMixer& mixer, SkColor accent) {
-  // ref_color_mixer.cc generates blue even from a grey seed. Remove that
-  // chroma at the reference tones shared by Views and WebUI. Leave the
-  // distinct error ramp and other semantic colours alone.
-  if (SkColorGetR(accent) != SkColorGetG(accent) ||
-      SkColorGetG(accent) != SkColorGetB(accent)) {
+  // Tonal Spot assigns colour even to grey seeds. Scale only the generated
+  // reference tones by RGB chroma. HSL saturation alone is 100% for #000001.
+  const auto [low, high] = std::minmax(
+      {SkColorGetR(accent), SkColorGetG(accent), SkColorGetB(accent)});
+  const double chroma = (high - low) / 255.0;
+  if (chroma == 1.0) {
     return;
   }
-  const auto neutral = ui::HSLShift(ui::FromTransformInput(), {-1, 0, -1});
+  // HSLShift scales saturation by twice the shift up to 0.5. The error
+  // family sits between these two ranges and keeps its original colours.
+  const auto tint =
+      ui::HSLShift(ui::FromTransformInput(), {-1, chroma / 2, -1});
   for (ui::ColorId id = ui::kColorRefPrimary0; id <= ui::kColorRefTertiary100;
        ++id) {
-    mixer[id] = neutral;
+    mixer[id] = tint;
   }
   for (ui::ColorId id = ui::kColorRefNeutral0;
        id <= ui::kColorRefNeutralVariant100; ++id) {
-    mixer[id] = neutral;
+    mixer[id] = tint;
   }
 }
 
@@ -159,9 +163,15 @@ const windowKey = `  auto* app_controller = web_app::AppBrowserController::From(
   if (!title_bar) {
     key.custom_theme = GetCustomTheme();
   }
+  // Include Chromium controls in detached DevTools and floating windows.
+  // App windows and app popups stay with their own supplier unless the
+  // controller explicitly returned a following title bar above.
+  const auto type = browser->GetType();
   const bool browser_window =
-      !app_controller && (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL ||
-                          browser->GetType() == BrowserWindowInterface::TYPE_POPUP);
+      !app_controller && (type == BrowserWindowInterface::TYPE_NORMAL ||
+                          type == BrowserWindowInterface::TYPE_POPUP ||
+                          type == BrowserWindowInterface::TYPE_DEVTOOLS ||
+                          type == BrowserWindowInterface::TYPE_FLOATING);
   if (allow_profile_colors && (browser_window || title_bar)) {
     if (const auto palette = ohos_appearance::GetPalette(profile)) {
       // Replace the underlying preset's whole Material seed for this window.
@@ -239,6 +249,7 @@ function patchBrowserWidget(stage) {
   const controller = '  auto* app_controller = web_app::AppBrowserController::From(browser);'
   stage('chrome/browser/ui/views/frame/browser_widget.cc',
     '0ce7d88ace0dd23c3b898e024cfb0c1df1f2297c3a2ad17ce42ad5c3ceebbe98', [
+      ['#include <memory>', '#include <algorithm>\n#include <memory>'],
       [includes, `#include "base/supports_user_data.h"
 ${includes}
 #include "chrome/browser/themes/ohos_appearance.h"

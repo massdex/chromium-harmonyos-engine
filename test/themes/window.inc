@@ -26,7 +26,7 @@ using Key = ui::ColorProviderKey;
 using Mixer = Key::InitializerSupplier;
 enum class DisplayMode { kStandalone, kMinimalUi, kBrowser, kUndefined };
 struct BrowserWindowInterface {
-  enum Type { TYPE_NORMAL, TYPE_POPUP, TYPE_APP, TYPE_APP_POPUP };
+  enum Type { TYPE_NORMAL, TYPE_POPUP, TYPE_APP, TYPE_DEVTOOLS, TYPE_APP_POPUP, TYPE_FLOATING };
   Type type = TYPE_APP;
   constexpr Type GetType() const { return type; }
   constexpr auto GetProfile() const { return this; }
@@ -61,8 +61,10 @@ struct AppBrowserController : WebAppProvider {
   constexpr Mixer* GetBrowserTitleBar() {
     /*appGuard*/
   }
+  bool attached = true;
   static constexpr auto* From(AppBrowserController* app) {
-    return app->type == TYPE_NORMAL ? nullptr : app;
+    return app->attached && (app->type == TYPE_APP || app->type == TYPE_APP_POPUP)
+               ? app : nullptr;
   }
 };
 }
@@ -92,7 +94,7 @@ struct Window {
   constexpr bool UsingPolicyTheme() const { return managed; }
   constexpr const Window& user_color_override() const { return *this; }
   constexpr bool has_value() const { return focus; }
-  constexpr int GetCustomTheme() const { return app.type == app.TYPE_NORMAL ? 1 : 2; }
+  constexpr int GetCustomTheme() { return web_app::AppBrowserController::From(&app) ? 2 : 1; }
   constexpr Key colors(Key key) {
     auto* browser = &app;
     auto* profile = &prefs;

@@ -236,7 +236,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'b55bd909a7424871461b3f9253a1fd4c1fa04aae11d049c683681057b7f15dbd third_party/blink/renderer/core/layout/layout_theme_ohos.h',
   'c3652f515553e61ff1f60e28191211684f7a5f8aae91133d3a29a79b1db667ec third_party/blink/renderer/core/exported/web_view_impl.cc',
   'd134d30a6ae2d471b3edd6c20103ce669452139d18cfbf9668f6c97635596081 third_party/blink/renderer/core/layout/layout_theme.cc',
-  '0459efefd24faa56e3314a44482c58d1eef1e3be4157f9c4fa8c5c539f561de9 chrome/browser/ui/views/frame/browser_widget.cc',
+  'de736ecfefe24d84bd3c3e922812228f50cda110774132ad7941204c52cfd904 chrome/browser/ui/views/frame/browser_widget.cc',
   'cfa7d03fb150c414833df32dba0b7c54294cca18ac9472a58cad175b60542caa chrome/browser/ui/web_applications/app_browser_controller.h',
   '6d08350535daf409a793ab96b1b98895f428476ada160a8b12ec9ed6589a65a2 chrome/browser/ui/web_applications/app_browser_controller.cc',
   'a55320cab71a072aa5320d07a7648c25d4e1fccb0ba3b209b44f96cdfe2ee657 chrome/browser/themes/ohos_appearance.h',

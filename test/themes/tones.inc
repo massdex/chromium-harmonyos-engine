@@ -1,5 +1,6 @@
 // Linux or HarmonyOS with a C++20 clang++. Only used by surfaces.mjs.
 // Model Chromium's reference families in order, including non-editable roles.
+#include <algorithm>
 #include <initializer_list>
 using SkColor = unsigned;
 constexpr unsigned SkColorGetR(SkColor c) { return (c >> 16) & 255; }
@@ -15,34 +16,42 @@ enum ColorIds {
 };
 struct HSL { double h, s, l; };
 constexpr int FromTransformInput() { return 1; }
-constexpr bool HSLShift(int source, HSL shift) {
-  return source == FromTransformInput() &&
-         shift.h == -1 && shift.s == 0 && shift.l == -1;
+struct Tone {
+  double scale = 1;
+  bool changed = false;
+};
+constexpr Tone HSLShift(int source, HSL shift) {
+  if (source != FromTransformInput() || shift.h != -1 || shift.l != -1 ||
+      shift.s < 0 || shift.s > 0.5) return {-1, true};
+  // color_utils::HSLShift multiplies saturation by twice this shift.
+  return {2 * shift.s, true};
 }
 struct ColorMixer {
-  bool neutral[other + 1]{};
-  constexpr bool& operator[](int id) { return neutral[id]; }
+  Tone tones[other + 1]{};
+  constexpr Tone& operator[](int id) { return tones[id]; }
 };
 }  // namespace ui
 
 /*tones*/
 
-static_assert([] {
+constexpr bool CheckTones(SkColor accent, unsigned span) {
   using namespace ui;
-  for (auto c : {0xff000000u, 0xff808080u, 0xffffffffu}) {
-    ColorMixer m;
-    AddWindowTones(m, c);
-    for (auto id : {kColorRefPrimary0, primary80, secondary25, kColorRefTertiary100,
-                    kColorRefNeutral0, neutral90, variant30, kColorRefNeutralVariant100})
-      if (!m[id]) return false;
-    if (m[kColorRefError0] || m[error40] || m[kColorRefError100] || m[other])
-      return false;
-  }
-  for (auto c : {0xffca1a43u, 0xff010000u, 0xff010001u, 0xff010100u}) {
-    ColorMixer m;
-    AddWindowTones(m, c);
-    for (auto tone : m.neutral)
-      if (tone) return false;
+  ColorMixer m;
+  AddWindowTones(m, accent);
+  for (auto id : {kColorRefPrimary0, primary80, secondary25, kColorRefTertiary100,
+                  kColorRefNeutral0, neutral90, variant30, kColorRefNeutralVariant100})
+    if (m[id].scale != span / 255.0) return false;
+  return !m[kColorRefError0].changed && !m[error40].changed &&
+         !m[kColorRefError100].changed && !m[other].changed;
+}
+
+static_assert(CheckTones(0xff0a0a0au, 0) && CheckTones(0xff0a0a0bu, 1));
+static_assert(CheckTones(0xfffeffffu, 1) && CheckTones(0xffca1a43u, 176));
+static_assert([] {
+  for (unsigned i = 0; i < 256; ++i) {
+    if (!CheckTones(0xff000000u | i * 0x010101, 0)) return false;
+    for (auto mask : {1u, 0x100u, 0x10000u, 0x101u, 0x10100u, 0x10001u})
+      if (!CheckTones(0xff000000u | i * mask, i)) return false;
   }
   return true;
-}(), "Only neutral accents desaturate reference tones, preserving semantic errors");
+}(), "Derived saturation must follow every RGB span and leave error tones intact");

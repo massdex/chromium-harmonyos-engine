@@ -219,18 +219,21 @@ using Source = Key::UserColorSource;
 using Variant = Key::SchemeVariant;
 static_assert([] {
   Window w{};
-  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_APP}) {
+  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_POPUP, w.app.TYPE_DEVTOOLS,
+                    w.app.TYPE_FLOATING, w.app.TYPE_APP}) {
     w.app.type = type;
     for (auto source : {Source::kBaseline, Source::kGrayscale, Source::kAccent}) {
       Key before{{}, {}, 1, source};
       for (auto accent : {0xff00a782u, 0xffffffffu, 0xff000000u}) {
         w.prefs.palette = accent;
         const auto active = w.colors(before);
+        if (active.custom_theme != 1 + static_cast<int>(accent & 255)) return false;
         if (active.user_color != accent || active.user_color_source != Source::kAccent ||
             active.scheme_variant.value_or(Variant::kTonalSpot) != Variant::kTonalSpot)
           return false;
         w.prefs.palette = 0;
-        if (!w.colors(before).sameSeed(before)) return false;
+        const auto restored = w.colors(before);
+        if (restored.custom_theme != 1 || !restored.sameSeed(before)) return false;
       }
     }
   }
@@ -239,7 +242,41 @@ static_assert([] {
 `)
 })
 
-test('neutral accents remove the native blue cast without recolouring errors', () => {
+test('native and protected windows preserve both their colour source and supplier', () => {
+  compile(fixture + `
+static_assert([] {
+  Window w{};
+  w.prefs.palette = 0xff102030u;
+  w.app.attached = false;
+  Key key{{}, {}, 1};
+  for (auto type : {w.app.TYPE_APP, w.app.TYPE_APP_POPUP}) {
+    w.app.type = type;
+    const auto unchanged = w.colors(key);
+    if (unchanged.custom_theme != 1 || !unchanged.sameSeed(key)) return false;
+  }
+  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_POPUP, w.app.TYPE_DEVTOOLS,
+                    w.app.TYPE_FLOATING}) {
+    for (int guard = 0; guard < 6; ++guard) {
+      Window guarded{};
+      guarded.app.type = type;
+      guarded.prefs = {false, 0xff102030u};
+      Key before = key;
+      guarded.incognito = guard == 0;
+      guarded.enterprise = guard == 1;
+      guarded.focus = guard == 2;
+      guarded.managed = guard == 3;
+      if (guard == 4) before.contrast_mode = Key::ContrastMode::kHigh;
+      if (guard == 5) before.forced_colors = Key::ForcedColors::kSystem;
+      const auto result = guarded.colors(before);
+      if (result.custom_theme != 1 || !result.sameSeed(before)) return false;
+    }
+  }
+  return true;
+}(), "No profile override in protected or incomplete app windows");
+`)
+})
+
+test('accent strength scales smoothly through neutral without recolouring errors', () => {
   const tones = widget.match(/^void AddWindowTones\([^]*?^}/m)?.[0]
   assert(tones && widget.includes('AddWindowTones(mixer, palette_.accent);'))
   compile(readFileSync('test/themes/tones.inc', 'utf8')
