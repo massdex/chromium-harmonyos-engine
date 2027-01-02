@@ -140,15 +140,17 @@ function patchNewTab(stage) {
   const baseline = '  theme->is_baseline = theme_service->GetIsBaseline();'
   stage('chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc',
     '3cc6295667c9247d828a1788fc12e1bde5ddc5d3035166fe4fdd550ee7acb70d', [
-      [baseline, `  const bool window_palette = color_provider.has_window_palette_mixer() &&
-                              !theme_service->UsingExtensionTheme();
-  theme->is_baseline = !window_palette && theme_service->GetIsBaseline();`],
+      [baseline, `  const bool use_window_palette_for_new_tab =
+      color_provider.has_window_palette_mixer() &&
+      !theme_service->UsingExtensionTheme();
+  theme->is_baseline =
+      !use_window_palette_for_new_tab && theme_service->GetIsBaseline();`],
       ['      (theme_service->GetUserColor().has_value() || theme->is_baseline) &&',
-       `      (window_palette || theme_service->GetUserColor().has_value() ||
-       theme->is_baseline) &&`],
+       `      (use_window_palette_for_new_tab ||
+       theme_service->GetUserColor().has_value() || theme->is_baseline) &&`],
       [`        use_alternate_logo || (!theme_service->GetIsGrayscale() &&
                                theme_service->GetUserColor().has_value());`,
-       `        use_alternate_logo || window_palette ||
+       `        use_alternate_logo || use_window_palette_for_new_tab ||
         (!theme_service->GetIsGrayscale() && theme_service->GetUserColor().has_value());`]
     ])
 }

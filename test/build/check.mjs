@@ -249,7 +249,7 @@ assert.deepEqual(check.trim().split('\n'),[
   'd6b4e8d1b3c8b0b4cd0b254c8367bf8aa78dae9f7e23a91a1bbc5abfa8ce73f8 chrome/browser/devtools/devtools_ui_bindings.cc',
   'af0b6e3e98accf52ad9b35e15160e9069db90e9a6bf25cbff068b2a723ac0bd6 chrome/browser/ui/webui/theme_source.cc',
   'ebc9486797d0e934d55385789ad583674958fa902c2b10e2af15bb58889bcf13 chrome/browser/ui/webui/theme_colors_source_manager.cc',
-  'a6042698cc0142cbc88faefb7c8b4f463870190daea0da043143bd252c716871 chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc',
+  'cb57288fbb53d9fca81a2986d1f8a664cbcda90e41f6397b2d62fb6e66277fd9 chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc',
   '9b35ce3619da9a891f45c91354db075733ea7365a69f564834c738bb25ba31c6 chrome/browser/ui/views/frame/browser_widget.cc',
   'cfa7d03fb150c414833df32dba0b7c54294cca18ac9472a58cad175b60542caa chrome/browser/ui/web_applications/app_browser_controller.h',
   '6d08350535daf409a793ab96b1b98895f428476ada160a8b12ec9ed6589a65a2 chrome/browser/ui/web_applications/app_browser_controller.cc',
