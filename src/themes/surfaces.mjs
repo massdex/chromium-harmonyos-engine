@@ -3,6 +3,25 @@ import {patchPageSelection} from './selection.mjs'
 
 const browserColors = `using ohos_appearance::PaletteForeground;
 
+void AddWindowTones(ui::ColorMixer& mixer, SkColor accent) {
+  // ref_color_mixer.cc generates blue even from a grey seed. Remove that
+  // chroma at the reference tones shared by Views and WebUI. Leave the
+  // distinct error ramp and other semantic colours alone.
+  if (SkColorGetR(accent) != SkColorGetG(accent) ||
+      SkColorGetG(accent) != SkColorGetB(accent)) {
+    return;
+  }
+  const auto neutral = ui::HSLShift(ui::FromTransformInput(), {-1, 0, -1});
+  for (ui::ColorId id = ui::kColorRefPrimary0; id <= ui::kColorRefTertiary100;
+       ++id) {
+    mixer[id] = neutral;
+  }
+  for (ui::ColorId id = ui::kColorRefNeutral0;
+       id <= ui::kColorRefNeutralVariant100; ++id) {
+    mixer[id] = neutral;
+  }
+}
+
 void AddWindowColors(ui::ColorMixer& mixer,
                      const ohos_appearance::Palette& palette) {
   mixer[ui::kColorFrameActive] = {palette.frame};
@@ -28,6 +47,18 @@ void AddWindowColors(ui::ColorMixer& mixer,
   mixer[kColorTabBackgroundInactiveFrameInactive] = {ui::kColorFrameInactive};
   mixer[kColorTabForegroundInactiveFrameActive] = {kColorFrameCaptionActive};
   mixer[kColorTabForegroundInactiveFrameInactive] = {kColorFrameCaptionInactive};
+
+  // The Customize thumbnail should depict the window, not Material's
+  // approximations of its frame, active tab and toolbar.
+  mixer[kColorSidePanelCustomizeChromeMiniNtpTabStripBackground] =
+      {ui::kColorFrameActive};
+  mixer[kColorSidePanelCustomizeChromeMiniNtpActiveTab] = {kColorToolbar};
+  mixer[kColorSidePanelCustomizeChromeMiniNtpBackground] = {kColorToolbar};
+  mixer[kColorSidePanelCustomizeChromeMiniNtpArrowsAndRefreshButton] =
+      {kColorToolbarButtonIcon};
+  mixer[kColorSidePanelCustomizeChromeMiniNtpChromeLogo] = {kColorToolbarText};
+  mixer[kColorSidePanelCustomizeChromeMiniNtpOmnibox] =
+      {kColorToolbarBackgroundSubtleEmphasis};
 }
 
 void AddWindowAccent(ui::ColorMixer& mixer, SkColor accent) {
@@ -99,6 +130,7 @@ class WindowPaletteTheme final
       theme_->AddColorMixers(provider, key);
     }
     auto& mixer = provider->AddMixer();
+    AddWindowTones(mixer, palette_.accent);
     AddWindowColors(mixer, palette_);
     AddWindowAccent(mixer, palette_.accent);
   }
@@ -132,6 +164,11 @@ const windowKey = `  auto* app_controller = web_app::AppBrowserController::From(
                           browser->GetType() == BrowserWindowInterface::TYPE_POPUP);
   if (allow_profile_colors && (browser_window || title_bar)) {
     if (const auto palette = ohos_appearance::GetPalette(profile)) {
+      // Replace the underlying preset's whole Material seed for this window.
+      // The stored preset still identifies the profile's saved edit.
+      key.user_color = palette->accent;
+      key.user_color_source = ui::ColorProviderKey::UserColorSource::kAccent;
+      key.scheme_variant.reset();
       key.custom_theme = WindowPaletteTheme::ForProfile(
           profile, key.custom_theme, *palette);
     }
@@ -206,6 +243,7 @@ function patchBrowserWidget(stage) {
 ${includes}
 #include "chrome/browser/themes/ohos_appearance.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "ui/color/color_id.h"
 #include "ui/color/color_mixer.h"
 #include "ui/color/color_provider.h"
 #include "ui/color/color_recipe.h"
@@ -221,7 +259,7 @@ ${includes}
     ])
 }
 
-/** Stage profile colours for browser and web app title bars on the pinned port. */
+/** Apply profile colours to browser and app windows, controls and the Customize preview. */
 export function patchThemeSurfaces(stage) {
   patchPageSelection(stage)
   patchBrowserWidget(stage)

@@ -208,93 +208,55 @@ const eligible = app.split('AppBrowserController::SupportsBrowserTitleBar() cons
 const appGuard = app.split('AppBrowserController::GetBrowserTitleBar() {')[1]?.split('\n}')[0]
 const seed = 'key = theme_service->GetColorProviderKey(key, profile);'
 const windowGuard = key.split(seed)[1].split('// Re-apply Widget overrides')[0]
-const fixture = `
-namespace ui {
-struct ColorProviderKey {
-  struct InitializerSupplier {};
-  enum class ContrastMode { kNormal, kHigh };
-  enum class ForcedColors { kNone, kSystem };
-  ContrastMode contrast_mode{};
-  ForcedColors forced_colors{};
-  int custom_theme;
-};
-}
-using Key = ui::ColorProviderKey;
-using Mixer = Key::InitializerSupplier;
-enum class DisplayMode { kStandalone, kMinimalUi, kBrowser, kUndefined };
-struct BrowserWindowInterface {
-  enum Type { TYPE_NORMAL, TYPE_POPUP, TYPE_APP, TYPE_APP_POPUP };
-  Type type = TYPE_APP;
-  constexpr Type GetType() const { return type; }
-  constexpr auto GetProfile() const { return this; }
-};
-struct WebAppProvider : BrowserWindowInterface {
-  bool policy = false, system = false;
-  DisplayMode mode{};
-  constexpr auto GetProfile() const { return this; }
-  static constexpr auto GetForWebApps(const WebAppProvider* p) { return p; }
-  constexpr auto& registrar_unsafe() const { return *this; }
-  constexpr bool IsInstalledByPolicy(int) const { return policy; }
-  constexpr bool IsSystemApp(int) const { return system; }
-  constexpr DisplayMode GetAppEffectiveDisplayMode(int) const { return mode; }
-};
-namespace web_app {
-struct AppBrowserController : WebAppProvider {
-  Mixer browser_title_bar_;
-  bool web = true, tabs = false, overlay = false, unframed = false;
-  bool tabbed = false, isolated = false, installed = true;
-  constexpr int app_id() const { return 1; }
-  constexpr auto browser() const { return this; }
-  constexpr bool AsWebAppBrowserController() const { return web; }
-  constexpr bool has_tab_strip() const { return tabs; }
-  constexpr bool AppUsesWindowControlsOverlay() const { return overlay; }
-  constexpr bool AppUsesUnframedMode() const { return unframed; }
-  constexpr bool AppUsesTabbed() const { return tabbed; }
-  constexpr bool IsIsolatedWebApp() const { return isolated; }
-  constexpr bool IsInstalled() const { return installed; }
-  constexpr bool SupportsBrowserTitleBar() const {
-    ${eligible}
+const fixture = readFileSync('test/themes/window.inc', 'utf8')
+  .replace('/*eligible*/', () => eligible)
+  .replace('/*appGuard*/', () => appGuard)
+  .replace('/*windowGuard*/', () => windowGuard)
+
+test('custom control colours in browsers and following apps forget the previous preset', () => {
+  compile(fixture + `
+using Source = Key::UserColorSource;
+using Variant = Key::SchemeVariant;
+static_assert([] {
+  Window w{};
+  for (auto type : {w.app.TYPE_NORMAL, w.app.TYPE_APP}) {
+    w.app.type = type;
+    for (auto source : {Source::kBaseline, Source::kGrayscale, Source::kAccent}) {
+      Key before{{}, {}, 1, source};
+      for (auto accent : {0xff00a782u, 0xffffffffu, 0xff000000u}) {
+        w.prefs.palette = accent;
+        const auto active = w.colors(before);
+        if (active.user_color != accent || active.user_color_source != Source::kAccent ||
+            active.scheme_variant.value_or(Variant::kTonalSpot) != Variant::kTonalSpot)
+          return false;
+        w.prefs.palette = 0;
+        if (!w.colors(before).sameSeed(before)) return false;
+      }
+    }
   }
-  constexpr Mixer* GetBrowserTitleBar() {
-    ${appGuard}
+  return true;
+}(), "Material control colours must come from the current custom accent alone");
+`)
+})
+
+test('neutral accents remove the native blue cast without recolouring errors', () => {
+  const tones = widget.match(/^void AddWindowTones\([^]*?^}/m)?.[0]
+  assert(tones && widget.includes('AddWindowTones(mixer, palette_.accent);'))
+  compile(readFileSync('test/themes/tones.inc', 'utf8')
+    .replace('/*tones*/', () => 'constexpr ' + tones))
+})
+
+test('Customize preview uses the same frame, tab, toolbar and readable icons as its window', () => {
+  const preview = {
+    TabStripBackground: 'ui::kColorFrameActive', ActiveTab: 'kColorToolbar',
+    Background: 'kColorToolbar', ArrowsAndRefreshButton: 'kColorToolbarButtonIcon',
+    ChromeLogo: 'kColorToolbarText', Omnibox: 'kColorToolbarBackgroundSubtleEmphasis',
   }
-  static constexpr auto* From(AppBrowserController* app) {
-    return app->type == TYPE_NORMAL ? nullptr : app;
+  for (const [part, color] of Object.entries(preview)) {
+    assert(widget.replaceAll(/\s+/g, ' ').includes(
+      `mixer[kColorSidePanelCustomizeChromeMiniNtp${part}] = {${color}};`), part)
   }
-};
-}
-struct Profile {
-  bool follow = true;
-  int palette = 0;
-};
-namespace ohos_appearance {
-constexpr bool FollowProfile(Profile* p) { return p->follow; }
-constexpr int* GetPalette(Profile* p) { return p->palette ? &p->palette : nullptr; }
-}
-struct WindowPaletteTheme {
-  static constexpr int ForProfile(Profile*, int theme, int palette) {
-    return theme + palette;
-  }
-};
-struct Window {
-  web_app::AppBrowserController app;
-  Profile prefs;
-  bool incognito = false, enterprise = false, focus = false, managed = false;
-  constexpr bool IsIncognitoBrowser() const { return incognito; }
-  constexpr bool IsEnterpriseIsolatedModeBrowser() const { return enterprise; }
-  constexpr bool UsingPolicyTheme() const { return managed; }
-  constexpr const Window& user_color_override() const { return *this; }
-  constexpr bool has_value() const { return focus; }
-  constexpr int GetCustomTheme() const { return app.type == app.TYPE_NORMAL ? 1 : 2; }
-  constexpr int choose(Key key = {{}, {}, 1}) {
-    auto* browser = &app;
-    auto* profile = &prefs;
-    const auto* theme_service = this;
-    ${windowGuard}
-    return key.custom_theme;
-  }
-};
-`
+})
 
 test('profile, site, override and standalone gates select the correct supplier', () => {
   assert(appGuard, 'Standalone app title-bar decision missing')

@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- Use the custom accent for Chromium controls and panels after switching from a preset. Keep neutral accents neutral and show the chosen frame and toolbar in the Customize preview.
 - Selecting Default, Violet or any other built-in colour restores the selected preset even after an earlier edit. Deleting a swatch clears its matching overrides in this profile. Align the delete button opposite the checkmark and the web app theme switch with the rest of the panel.
 - Honour the profile theme and custom frame colour in ordinary web app windows with Back and Reload, including the option to restore site colours.
 - On a cold widget launch, check the saved profile and open the installed app directly in its current display mode. Handle system exit while Chromium is still waiting for the first app.

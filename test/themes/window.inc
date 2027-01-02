@@ -1,0 +1,108 @@
+// C++20 with clang++ on a Linux host or the HarmonyOS SDK.
+// The tests insert the staged controller and widget decisions at the markers.
+#include <optional>
+
+namespace ui {
+struct ColorProviderKey {
+  struct InitializerSupplier {};
+  enum class ContrastMode { kNormal, kHigh };
+  enum class ForcedColors { kNone, kSystem };
+  ContrastMode contrast_mode{};
+  ForcedColors forced_colors{};
+  int custom_theme;
+  enum class UserColorSource { kBaseline, kGrayscale, kAccent };
+  enum class SchemeVariant { kTonalSpot, kNeutral, kVibrant, kExpressive };
+  UserColorSource user_color_source = UserColorSource::kBaseline;
+  std::optional<unsigned> user_color = 0xff503a79u;
+  std::optional<SchemeVariant> scheme_variant = SchemeVariant::kExpressive;
+  constexpr bool sameSeed(const ColorProviderKey& other) const {
+    return user_color == other.user_color &&
+           user_color_source == other.user_color_source &&
+           scheme_variant == other.scheme_variant;
+  }
+};
+}
+using Key = ui::ColorProviderKey;
+using Mixer = Key::InitializerSupplier;
+enum class DisplayMode { kStandalone, kMinimalUi, kBrowser, kUndefined };
+struct BrowserWindowInterface {
+  enum Type { TYPE_NORMAL, TYPE_POPUP, TYPE_APP, TYPE_APP_POPUP };
+  Type type = TYPE_APP;
+  constexpr Type GetType() const { return type; }
+  constexpr auto GetProfile() const { return this; }
+};
+struct WebAppProvider : BrowserWindowInterface {
+  bool policy = false, system = false;
+  DisplayMode mode{};
+  constexpr auto GetProfile() const { return this; }
+  static constexpr auto GetForWebApps(const WebAppProvider* p) { return p; }
+  constexpr auto& registrar_unsafe() const { return *this; }
+  constexpr bool IsInstalledByPolicy(int) const { return policy; }
+  constexpr bool IsSystemApp(int) const { return system; }
+  constexpr DisplayMode GetAppEffectiveDisplayMode(int) const { return mode; }
+};
+namespace web_app {
+struct AppBrowserController : WebAppProvider {
+  Mixer browser_title_bar_;
+  bool web = true, tabs = false, overlay = false, unframed = false;
+  bool tabbed = false, isolated = false, installed = true;
+  constexpr int app_id() const { return 1; }
+  constexpr auto browser() const { return this; }
+  constexpr bool AsWebAppBrowserController() const { return web; }
+  constexpr bool has_tab_strip() const { return tabs; }
+  constexpr bool AppUsesWindowControlsOverlay() const { return overlay; }
+  constexpr bool AppUsesUnframedMode() const { return unframed; }
+  constexpr bool AppUsesTabbed() const { return tabbed; }
+  constexpr bool IsIsolatedWebApp() const { return isolated; }
+  constexpr bool IsInstalled() const { return installed; }
+  constexpr bool SupportsBrowserTitleBar() const {
+    /*eligible*/
+  }
+  constexpr Mixer* GetBrowserTitleBar() {
+    /*appGuard*/
+  }
+  static constexpr auto* From(AppBrowserController* app) {
+    return app->type == TYPE_NORMAL ? nullptr : app;
+  }
+};
+}
+struct Profile {
+  bool follow = true;
+  unsigned palette = 0;
+};
+namespace ohos_appearance {
+constexpr bool FollowProfile(Profile* p) { return p->follow; }
+struct Palette { unsigned accent; };
+constexpr std::optional<Palette> GetPalette(Profile* p) {
+  if (!p->palette) return std::nullopt;
+  return Palette{p->palette};
+}
+}
+struct WindowPaletteTheme {
+  static constexpr int ForProfile(Profile*, int theme, ohos_appearance::Palette palette) {
+    return theme + static_cast<int>(palette.accent & 255);
+  }
+};
+struct Window {
+  web_app::AppBrowserController app;
+  Profile prefs;
+  bool incognito = false, enterprise = false, focus = false, managed = false;
+  constexpr bool IsIncognitoBrowser() const { return incognito; }
+  constexpr bool IsEnterpriseIsolatedModeBrowser() const { return enterprise; }
+  constexpr bool UsingPolicyTheme() const { return managed; }
+  constexpr const Window& user_color_override() const { return *this; }
+  constexpr bool has_value() const { return focus; }
+  constexpr int GetCustomTheme() const { return app.type == app.TYPE_NORMAL ? 1 : 2; }
+  constexpr Key colors(Key key) {
+    auto* browser = &app;
+    auto* profile = &prefs;
+    const auto* theme_service = this;
+    /*windowGuard*/
+    return key;
+  }
+  constexpr int choose(Key key = {{}, {}, 1}) {
+    const auto result = colors(key);
+    if (result.custom_theme == 2 && !result.sameSeed(key)) return -1;
+    return result.custom_theme;
+  }
+};
