@@ -453,8 +453,8 @@ jobs:
           echo "fa316dd33e96ff5d8400863af89496b10fc981fe60680435232d59123b01158e  changes/themes/library.mjs" | sha256sum -c -
           echo "da87502ff103432ac2c342a834e34597e683635724b1013b609961311cb38dbe  changes/themes/preferences.mjs" | sha256sum -c -
           echo "361a59b010c6b8db35a2c5c27801d3edcb0dfbd94a4e389741149084bda39536  changes/themes/editor.mjs" | sha256sum -c -
-          echo "a67443864890e06ffbc7a7843c049130f4c9d4f2ab04757f56d9845993183a41  changes/themes/surfaces.mjs" | sha256sum -c -
-          echo "2f5e352dabe4cc8b5b71cf933578f542d1bd11068d7e77928189b53f9040b908  changes/themes/controls.mjs" | sha256sum -c -
+          echo "245329c2efc61eecdeb7fa9d42050595f4a834edf1b064fe773dd0893afbb5b9  changes/themes/surfaces.mjs" | sha256sum -c -
+          echo "06cef22ff72d01c1c055953e3e1640a880955fc8f6615b350ac7d35a7aaece51  changes/themes/controls.mjs" | sha256sum -c -
           echo "a55320cab71a072aa5320d07a7648c25d4e1fccb0ba3b209b44f96cdfe2ee657  changes/themes/ohos_appearance.h" | sha256sum -c -
           echo "152dae0989ab1d7f2eb9112b661505a05298c6cc6267877ba69c7e03e2ee4bdf  changes/themes/categories.mjs" | sha256sum -c -
           echo "b7ae6f5b64a04e3615b26a80cdac7474ab8d17b017613f1e64bae17b56d054ec  changes/themes/editor.css" | sha256sum -c -

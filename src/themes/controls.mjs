@@ -133,11 +133,11 @@ function patchWindowColors(stage) {
       [add, add + `
 
   ColorMixer& AddWindowPaletteMixer() {
-    has_window_palette_ = true;
+    has_window_palette_mixer_ = true;
     return AddMixer();
   }
-  bool has_window_palette() const { return has_window_palette_; }`],
-      [cache, cache + '\n  bool has_window_palette_ = false;']
+  bool has_window_palette_mixer() const { return has_window_palette_mixer_; }`],
+      [cache, cache + '\n  bool has_window_palette_mixer_ = false;']
     ])
 }
 
@@ -208,7 +208,7 @@ const eligible = `bool ThemeService::AllowsProfileColors(
 ui::ColorProviderKey::UserColorSource ThemeService::GetWebUIColorSource(
     const ui::ColorProvider* provider) const {
   using Source = ui::ColorProviderKey::UserColorSource;
-  if (provider && provider->has_window_palette()) {
+  if (provider && provider->has_window_palette_mixer()) {
     return Source::kAccent;
   }
   if (GetIsGrayscale()) {

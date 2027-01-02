@@ -140,7 +140,7 @@ function patchNewTab(stage) {
   const baseline = '  theme->is_baseline = theme_service->GetIsBaseline();'
   stage('chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc',
     '3cc6295667c9247d828a1788fc12e1bde5ddc5d3035166fe4fdd550ee7acb70d', [
-      [baseline, `  const bool window_palette = color_provider.has_window_palette() &&
+      [baseline, `  const bool window_palette = color_provider.has_window_palette_mixer() &&
                               !theme_service->UsingExtensionTheme();
   theme->is_baseline = !window_palette && theme_service->GetIsBaseline();`],
       ['      (theme_service->GetUserColor().has_value() || theme->is_baseline) &&',

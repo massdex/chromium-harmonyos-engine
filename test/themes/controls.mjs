@@ -93,9 +93,9 @@ const windowGuard = key.slice(key.indexOf('  auto* app_controller ='),
 const logic = {
   eligible, appGuard, windowGuard,
   surfaces: keyHeader.match(/struct WindowColors \{[^]*?std::optional<WindowColors> window_colors;/)?.[0],
-  marker: colors.match(/ColorMixer& AddWindowPaletteMixer\(\) \{[^]*?bool has_window_palette\(\) const \{[^}]+\}/)?.[0]
+  marker: colors.match(/ColorMixer& AddWindowPaletteMixer\(\) \{[^]*?bool has_window_palette_mixer\(\) const \{[^}]+\}/)?.[0]
       .replace('ColorMixer&', 'constexpr ColorMixer&').replace('bool has_', 'constexpr bool has_'),
-  flag: colors.match(/bool has_window_palette_ = false;/)?.[0],
+  flag: colors.match(/bool has_window_palette_mixer_ = false;/)?.[0],
   mixer: mixers.match(/^  if \(key.window_colors[^]*?^  }/m)?.[0],
   windowTypes: method(widget, 'bool IsProfileWindow(BrowserWindowInterface::Type type) {'),
   applyPalette: method(provider, 'void ApplyWindowPalette(Profile* profile, ui::ColorProviderKey& key) {'),
@@ -221,7 +221,7 @@ static_assert([] {
   incomplete.user_color.reset();
   ui::ColorProvider without_accent;
   Mix(&without_accent, incomplete);
-  if (without_accent.has_window_palette()) return false;
+  if (without_accent.has_window_palette_mixer()) return false;
   return builtin.window_colors && ShouldApplyChromeMaterialOverrides(builtin) &&
          theme.window_colors && !ShouldApplyChromeMaterialOverrides(theme);
 }());
@@ -240,7 +240,7 @@ test('New Tab uses a built-in palette for search controls and preserves theme ar
 struct Theme { bool is_baseline{}, is_gm3{}; };
 struct Palette {
   bool active, installed, seed, grey;
-  constexpr bool has_window_palette() const { return active; }
+  constexpr bool has_window_palette_mixer() const { return active; }
   constexpr bool UsingExtensionTheme() const { return installed; }
   constexpr bool GetIsBaseline() const { return !seed; }
   constexpr bool GetIsGrayscale() const { return grey; }
